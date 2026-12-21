@@ -205,6 +205,20 @@ var ARM_CPU_PARTS = {
 	'0xd4d': 'Cortex-A715', '0xd4e': 'Cortex-X3', '0xd4f': 'Neoverse V2'
 };
 
+function parseSocModel(res) {
+	var text = res && typeof res === 'object' ? res.stdout : res;
+	if (!text) return null;
+	var tokens = String(text).split(/\0|\s+/).filter(Boolean);
+	var i, tok, name;
+	for (i = 0; i < tokens.length; i++) {
+		tok = tokens[i].toLowerCase();
+		name = tok.indexOf(',') >= 0 ? tok.split(',')[1] : tok;
+		if (/^(zx\d|mt\d|mtk\d|ipq\d|bcm\d|rk\d|hi\d|msm\d|sdm\d|qca\d|en\d)/.test(name))
+			return name.toUpperCase();
+	}
+	return null;
+}
+
 function parseCpuModel(text) {
 	if (!text) return null;
 	var m = text.match(/^model name\s*:\s*(.+)$/im);
@@ -628,7 +642,8 @@ function collect() {
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
 		fs.exec('/usr/libexec/lusion-wifi-temp').catch(function () { return null; }),
 		callTrafficSummary().catch(function () { return null; }),
-		readText('/proc/cpuinfo')
+		readText('/proc/cpuinfo'),
+		fs.exec('/usr/libexec/lusion-soc').catch(function () { return null; })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -649,6 +664,7 @@ function collect() {
 			wifiTemp: parseTempRes(r[17]),
 			flow: (r[18] && typeof r[18] === 'object') ? r[18] : null,
 			cpuModel: parseCpuModel(r[19]),
+			socModel: parseSocModel(r[20]),
 			now: now
 		};
 
@@ -814,7 +830,7 @@ function resourcesBody(d) {
 	var temp = d.temp != null ? d.temp : null;
 	var wifiTemp = d.wifiTemp != null ? d.wifiTemp : null;
 	var hot = temp != null && temp >= 70;
-	var cpuModel = d.cpuModel || (d.board && d.board.system) || '--';
+	var cpuModel = d.socModel || d.cpuModel || (d.board && d.board.system) || '--';
 	var cpuSpec = (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + fmtFreq(d.cpuFreq);
 	var memTotal = d.mem ? fmtBytes(d.mem.total) : '--';
 	var memUsed = d.mem ? fmtBytes(d.mem.used) : '--';

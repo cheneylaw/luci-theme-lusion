@@ -88,6 +88,9 @@
 				],
 				"/proc/cpuinfo": [
 					"read"
+				],
+				"/usr/libexec/lusion-soc": [
+					"exec"
 				]
 			},
 			"uci": [
