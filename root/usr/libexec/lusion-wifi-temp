@@ -1,0 +1,18 @@
+#!/bin/sh
+# Lusion WiFi chip temperature probe.
+# Scans hwmon entries exposed by MediaTek WiFi drivers (mt76/mt79xx) and
+# prints the highest temperature in millidegrees Celsius.
+best=""
+for h in /sys/class/hwmon/hwmon*; do
+	[ -r "$h/name" ] || continue
+	name=$(cat "$h/name" 2>/dev/null)
+	case "$name" in
+		mt76*|mt79*) ;;
+		*) continue ;;
+	esac
+	[ -r "$h/temp1_input" ] || continue
+	v=$(cat "$h/temp1_input" 2>/dev/null)
+	case "$v" in ''|*[!0-9-]*) continue ;; esac
+	if [ -z "$best" ] || [ "$v" -gt "$best" ]; then best="$v"; fi
+done
+[ -n "$best" ] && printf '%s\n' "$best"

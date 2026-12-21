@@ -29,7 +29,8 @@
 					"get"
 				],
 				"luci.client-traffic": [
-					"snapshot"
+					"snapshot",
+					"summary"
 				],
 				"luci.vantage": [
 					"wired",
@@ -41,6 +42,9 @@
 					"exec"
 				],
 				"/usr/libexec/lusion-wifi": [
+					"exec"
+				],
+				"/usr/libexec/lusion-wifi-temp": [
 					"exec"
 				],
 				"/proc/stat": [
@@ -78,6 +82,9 @@
 				],
 				"/usr/libexec/lusion-usb": [
 					"exec"
+				],
+				"/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq": [
+					"read"
 				]
 			},
 			"uci": [

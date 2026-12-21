@@ -18,6 +18,7 @@ var callIfaces = rpc.declare({ object: 'network.interface', method: 'dump', expe
 var callDevices = rpc.declare({ object: 'network.device', method: 'status', expect: { '': {} } });
 var callLeases = rpc.declare({ object: 'luci-rpc', method: 'getDHCPLeases', expect: { '': {} } });
 var callTraffic = rpc.declare({ object: 'luci.client-traffic', method: 'snapshot', expect: { '': {} } });
+var callTrafficSummary = rpc.declare({ object: 'luci.client-traffic', method: 'summary', expect: { '': {} } });
 var callWired = rpc.declare({ object: 'luci.vantage', method: 'wired', expect: { '': {} } });
 
 var CARD_KEY = 'lusion-cards-collapsed';
@@ -174,11 +175,31 @@ function parseCpu(text) {
 	if (!text) return null;
 	var m = text.match(/^cpu\s+(.+)$/m);
 	if (!m) return null;
+	var cores = 0;
+	text.split('\n').forEach(function (line) {
+		if (/^cpu\d+\s/.test(line)) cores++;
+	});
 	var f = m[1].trim().split(/\s+/).map(Number);
 	var idle = (f[3] || 0) + (f[4] || 0);
 	var total = f.reduce(function (a, b) { return a + (b || 0); }, 0);
 	if (!total) return null;
-	return { idle: idle, total: total };
+	return { idle: idle, total: total, cores: cores || null };
+}
+
+function parseFreq(khz) {
+	var n = parseInt(String(khz == null ? '' : khz).trim(), 10);
+	return (!n || isNaN(n)) ? null : n / 1000;
+}
+
+function fmtFreq(mhz) {
+	if (mhz == null || isNaN(mhz)) return '--';
+	return mhz >= 1000 ? (mhz / 1000).toFixed(2) + ' GHz' : Math.round(mhz) + ' MHz';
+}
+
+function parseTempRes(res) {
+	if (!res || res.code !== 0 || !res.stdout) return null;
+	var t = parseInt(String(res.stdout).trim().split(/\s+/)[0], 10);
+	return (!t || isNaN(t)) ? null : t / 1000;
 }
 
 function readText(path) {
@@ -486,7 +507,7 @@ function renderChart(samples, range) {
 		'</div></div>';
 }
 
-function gaugeSvg(pct, id, c1, c2, label, text, icon) {
+function gaugeSvg(pct, id, c1, c2, label, text, icon, subHtml) {
 	var r = 35, C = 2 * Math.PI * r, ARC = C * 0.75;
 	var p = Math.max(0, Math.min(100, pct || 0));
 	var dash = (p / 100 * ARC).toFixed(1);
@@ -497,7 +518,8 @@ function gaugeSvg(pct, id, c1, c2, label, text, icon) {
 		'<circle class="ls-ring-track" cx="44" cy="44" r="' + r + '" stroke-dasharray="' + ARC.toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(135 44 44)"/>' +
 		(p > 0.5 ? '<circle class="ls-ring-val" cx="44" cy="44" r="' + r + '" stroke="url(#ls-gg-' + id + ')" stroke-dasharray="' + dash + ' ' + C.toFixed(1) + '" transform="rotate(135 44 44)"/>' : '') +
 		'</svg><div class="ls-ring-num">' + esc(text) + '</div></div>' +
-		'<div class="ls-ring-label"><span class="ls-ring-ico">' + icon + '</span><span>' + esc(label) + '</span></div></div>';
+		'<div class="ls-ring-label"><span class="ls-ring-ico">' + icon + '</span><span>' + esc(label) + '</span></div>' +
+		(subHtml ? '<div class="ls-ring-sub">' + subHtml + '</div>' : '') + '</div>';
 }
 
 /* ---------- state ---------- */
@@ -582,7 +604,10 @@ function collect() {
 		callTraffic().catch(function () { return null; }),
 		callWired().catch(function () { return null; }),
 		fs.exec('/usr/libexec/lusion-usb').catch(function () { return null; }),
-		fs.exec('/usr/libexec/lusion-wifi').catch(function () { return null; })
+		fs.exec('/usr/libexec/lusion-wifi').catch(function () { return null; }),
+		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
+		fs.exec('/usr/libexec/lusion-wifi-temp').catch(function () { return null; }),
+		callTrafficSummary().catch(function () { return null; })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -599,6 +624,9 @@ function collect() {
 			pon: parsePon(r[11]),
 			usbPorts: parseUsb(r[14]),
 			wifi: parseWifiRes(r[15]),
+			cpuFreq: parseFreq(r[16]),
+			wifiTemp: parseTempRes(r[17]),
+			flow: (r[18] && typeof r[18] === 'object') ? r[18] : null,
 			now: now
 		};
 
@@ -626,6 +654,7 @@ function collect() {
 			d.cpu = null;
 		}
 		if (cpu) state.prevCpu = cpu;
+		d.cpuCores = cpu && cpu.cores ? cpu.cores : null;
 
 		var pick = pickMain(d.ifaces);
 		d.main = pick.main;
@@ -761,11 +790,25 @@ function resourcesBody(d) {
 	var cpu = d.cpu != null ? d.cpu : null;
 	var memPct = d.mem ? d.mem.used / d.mem.total * 100 : null;
 	var temp = d.temp != null ? d.temp : null;
+	var wifiTemp = d.wifiTemp != null ? d.wifiTemp : null;
 	var hot = temp != null && temp >= 70;
+	var cpuSub = '<span>' + (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + fmtFreq(d.cpuFreq) + '</span>';
+	var memSub = d.mem ? '<span>共 ' + esc(fmtBytes(d.mem.total)) + '</span><span>已用 ' + esc(fmtBytes(d.mem.used)) + '</span>' : '';
+	var tempSub = '<span>CPU ' + (temp != null ? temp.toFixed(0) + '°C' : '--') + '</span>' +
+		(wifiTemp != null || (d.wifi && d.wifi.length) ? '<span>WiFi ' + (wifiTemp != null ? wifiTemp.toFixed(0) + '°C' : '--') + '</span>' : '');
 	var html = '<div class="ls-rings">' +
-		gaugeSvg(cpu || 0, 'cpu', '#6366f1', '#a78bfa', 'CPU', cpu != null ? cpu.toFixed(0) + '%' : '--', ICON.cpu) +
-		gaugeSvg(memPct || 0, 'mem', '#f59e0b', '#fb923c', '内存', memPct != null ? memPct.toFixed(0) + '%' : '--', ICON.mem) +
-		gaugeSvg(temp != null ? Math.min(100, temp) : 0, 'temp', hot ? '#ef4444' : '#10b981', hot ? '#f87171' : '#6ee7b7', '温度', temp != null ? temp.toFixed(0) + '°C' : '--', ICON.temp) +
+		gaugeSvg(cpu || 0, 'cpu', '#6366f1', '#a78bfa', 'CPU', cpu != null ? cpu.toFixed(0) + '%' : '--', ICON.cpu, cpuSub) +
+		gaugeSvg(memPct || 0, 'mem', '#f59e0b', '#fb923c', '内存', memPct != null ? memPct.toFixed(0) + '%' : '--', ICON.mem, memSub) +
+		gaugeSvg(temp != null ? Math.min(100, temp) : 0, 'temp', hot ? '#ef4444' : '#10b981', hot ? '#f87171' : '#6ee7b7', '温度', temp != null ? temp.toFixed(0) + '°C' : '--', ICON.temp, tempSub) +
+		'</div>';
+
+	var flow = d.flow || {};
+	var npu = flow.hw != null ? flow.hw : '--';
+	var swFlow = flow.sw != null ? flow.sw : '--';
+	html += '<div class="ls-sysinfo">' +
+		'<div class="ls-sysitem cpu"><span class="ls-sysitem-k">' + ICON.cpu + '<span>CPU</span></span><span class="ls-sysitem-v">' + (cpu != null ? cpu.toFixed(0) + '%' : '--') + '</span></div>' +
+		'<div class="ls-sysitem"><span class="ls-sysitem-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>NPU</span></span><span class="ls-sysitem-v">' + esc(npu) + '</span></div>' +
+		'<div class="ls-sysitem"><span class="ls-sysitem-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M17 15l3 2-3 2"/></svg><span>Flow</span></span><span class="ls-sysitem-v">' + esc(swFlow) + '</span></div>' +
 		'</div>';
 
 	var used = d.mem ? fmtBytes(d.mem.used) : '--';
