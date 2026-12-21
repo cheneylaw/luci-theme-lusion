@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
 
 VERSION = open(os.path.join(ROOT, "root/usr/share/lusion/version")).read().strip()
-RELEASE = "1"
+RELEASE = "2"
 PKG = "luci-theme-lusion"
 ARCH = "all"
 

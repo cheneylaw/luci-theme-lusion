@@ -43,6 +43,7 @@ var ICON = {
 	usb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v14M12 3l-2.5 2.5M12 3l2.5 2.5"/><circle cx="12" cy="19" r="2"/><path d="M12 13l-4-2.5M12 11l4-2.5"/></svg>',
 	pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-6 4.2 12 2.2-6H21"/></svg>',
 	dns: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h7M11 16.5h7"/></svg>',
+	nat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 12h10M14 9l3 3-3 3"/></svg>',
 	ethernet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v5M11 5v5M15 5v5M19 5v5M6 13h12v6H6z"/></svg>',
 	wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2.5l2-5.5 2.5 11 2.5-8 2 5 2-2.5H22"/></svg>',
 	refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>',
@@ -557,6 +558,8 @@ var state = {
 	range: '15m',
 	latency: null,
 	latencyBusy: false,
+	nat: null,
+	natBusy: false,
 	clientPorts: {},
 	clientTraffic: {},
 	collapsed: (function () {
@@ -646,7 +649,10 @@ function collect() {
 		readText('/proc/net/dev'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_count'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_max'),
-		readTemps(),
+		fs.exec('/usr/libexec/lusion-temp').catch(function () { return null; }).then(function (res) {
+			var t = parseTempRes(res);
+			return t != null ? t : readTemps();
+		}),
 		fs.exec('/usr/libexec/lusion-pon').catch(function () { return null; }),
 		callTraffic().catch(function () { return null; }),
 		callWired().catch(function () { return null; }),
@@ -779,6 +785,7 @@ function collect() {
 		if (d.rx != null)
 			recordHistory(now, d.rx, d.tx);
 		maybeRefreshLatency(d);
+		maybeRefreshNat(d);
 
 		return d;
 	});
@@ -1213,6 +1220,56 @@ function maybeRefreshLatency(d) {
 	});
 }
 
+var NAT_TYPES = {
+	fullcone: { label: '全锥形 NAT', hint: 'Full Cone NAT', cls: 'ok' },
+	restricted: { label: '受限锥形 NAT', hint: 'Restricted Cone NAT', cls: 'warn' },
+	port_restricted: { label: '端口受限 NAT', hint: 'Port Restricted Cone NAT', cls: 'warn' },
+	symmetric: { label: '对称型 NAT', hint: 'Symmetric NAT', cls: 'warn' },
+	cone: { label: '锥形 NAT', hint: 'Cone NAT', cls: 'info' },
+	unknown: { label: '检测失败', hint: 'NAT detection failed', cls: 'err' }
+};
+
+function natKey(d) {
+	var m = (d && d.main) || {};
+	var ip = firstAddr(m, 'ipv4-address');
+	var dev = m.l3_device || m.device || '';
+	return ip ? (ip + '|' + dev) : '';
+}
+
+function natHtml() {
+	if (!state.nat)
+		return '<span class="ls-pill" id="ls-nat-val">检测中</span>';
+	var info = NAT_TYPES[state.nat.type] || NAT_TYPES.unknown;
+	return '<span class="ls-pill ' + info.cls + '" id="ls-nat-val" title="' + esc(info.hint) + '">' + esc(info.label) + '</span>';
+}
+
+function refreshNatDom() {
+	var el = document.getElementById('ls-nat-val');
+	if (el) el.outerHTML = natHtml();
+}
+
+function maybeRefreshNat(d) {
+	var key = natKey(d);
+	if (!key) return;
+	var ttl = state.nat && state.nat.type === 'unknown' ? 30000 : 600000;
+	if (state.nat && state.nat.key === key && Date.now() - state.nat.t < ttl) return;
+	if (state.natBusy) return;
+	if (state.nat && state.nat.key !== key) state.nat = null;
+	state.natBusy = true;
+	fs.exec('/usr/libexec/lusion-nat').then(function (res) {
+		var txt = res && res.stdout ? String(res.stdout).trim().split(/\s+/)[0] : '';
+		var type = NAT_TYPES[txt] ? txt : 'unknown';
+		if (!state.d || natKey(state.d) === key)
+			state.nat = { key: key, type: type, t: Date.now() };
+	}).catch(function () {
+		if (!state.d || natKey(state.d) === key)
+			state.nat = { key: key, type: 'unknown', t: Date.now() };
+	}).then(function () {
+		state.natBusy = false;
+		refreshNatDom();
+	});
+}
+
 function infoRow(ico, k, vHtml, mono, copyVal) {
 	return '<div class="ls-info-row">' +
 		'<span class="ls-info-ico">' + ico + '</span>' +
@@ -1236,6 +1293,7 @@ function wanInfoBody(d) {
 		infoRow(ICON.globe, 'WAN IPv4', escV(ip4), true, ip4) +
 		infoRow(ICON.link, 'WAN 网关', escV(gw), true, gw) +
 		infoRow(ICON.pulse, '网关延迟', latencyHtml(), false, '') +
+		infoRow(ICON.nat, 'NAT 类型', natHtml(), false, '') +
 		infoRow(ICON.dns, 'DNS 1', escV(dns1), true, dns1) +
 		infoRow(ICON.dns, 'DNS 2', escV(dns2), true, dns2) +
 		infoRow(ICON.wan, 'IPv6', escV(v6), true, v6) +

@@ -91,6 +91,12 @@
 				],
 				"/usr/libexec/lusion-soc": [
 					"exec"
+				],
+				"/usr/libexec/lusion-temp": [
+					"exec"
+				],
+				"/usr/libexec/lusion-nat": [
+					"exec"
 				]
 			},
 			"uci": [

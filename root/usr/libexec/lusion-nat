@@ -1,0 +1,223 @@
+#!/usr/bin/ucode
+import * as s from 'socket';
+
+/*
+ * Lusion NAT type probe (RFC 3489 style, ucode socket based).
+ * Prints one token:
+ *   fullcone | restricted | port_restricted | symmetric | cone | unknown
+ *
+ * Mapping tests reuse the same local UDP socket across several independent
+ * STUN servers. A changing mapped port indicates Symmetric NAT. When the
+ * mapped port stays stable, RFC 3489 CHANGE-REQUEST probes distinguish Full
+ * Cone (changed IP+port reply) and Restricted Cone (changed port reply);
+ * otherwise a generic "cone" is reported.
+ */
+
+let servers = [
+	[ 'stun.chat.bilibili.com', 3478 ],
+	[ 'stun.hitv.com', 3478 ],
+	[ 'stun.l.google.com', 19302 ],
+	[ 'stun.cloudflare.com', 3478 ],
+	[ 'stun.miwifi.com', 3478 ]
+];
+
+let change_servers = [
+	[ 'stun.miwifi.com', 3478 ],
+	[ 'stun.voipgate.com', 3478 ],
+	[ 'stun.antisip.com', 3478 ],
+	[ 'stun.chat.bilibili.com', 3478 ],
+	[ 'stun.hitv.com', 3478 ],
+	[ 'stun.sipgate.net', 10000 ]
+];
+
+function u16(d, i) {
+	return (ord(substr(d, i, 1)) << 8) | ord(substr(d, i + 1, 1));
+}
+
+let seq = 1;
+function nextTid() {
+	let n = seq++;
+	return "\x4c\x53" + sprintf("%c%c%c%c%c%c%c%c%c%c",
+		(n >> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff,
+		0x4e, 0x41, 0x54, 0x00, (n >> 8) & 0xff, n & 0xff);
+}
+
+function drain(sock) {
+	let n = 0;
+	while (n < 8) {
+		let ev = s.poll(0, sock);
+		if (!ev || !length(ev) || !(ev[0][1] & s.POLLIN))
+			break;
+		sock.recv(2048);
+		n++;
+	}
+}
+
+function probe(sock, host, port, change, timeout, maxaddr) {
+	let ai = s.addrinfo(host, port, { socktype: s.SOCK_DGRAM, family: s.AF_INET });
+	if (!length(ai))
+		return null;
+
+	let limit = maxaddr && maxaddr < length(ai) ? maxaddr : length(ai);
+	for (let k = 0; k < limit; k++) {
+		let target = ai[k].addr;
+		let tid = nextTid();
+		let pkt = "\x00\x01\x00\x00\x21\x12\xa4\x42" + tid;
+
+		if (change != null) {
+			pkt = "\x00\x01\x00\x08\x21\x12\xa4\x42" + tid +
+				"\x00\x03\x00\x04\x00\x00\x00" + sprintf("%c", change);
+		}
+
+		drain(sock);
+		let sent = sock.send(pkt, 0, target);
+		if (!sent)
+			continue;
+
+		let ev = s.poll(timeout, sock);
+		if (!ev || !length(ev) || !(ev[0][1] & s.POLLIN))
+			continue;
+
+		let from = {};
+		let d = sock.recv(2048, 0, from);
+		if (!d || length(d) < 20 || u16(d, 0) != 0x0101 || substr(d, 8, 12) != tid)
+			continue;
+
+		let mapped = null;
+		let i = 20;
+		while (i + 4 <= length(d)) {
+			let at = u16(d, i);
+			let al = u16(d, i + 2);
+			let val = substr(d, i + 4, al);
+			if (at == 0x0020 && al >= 8) {
+				let ip = [
+					ord(substr(val, 4, 1)) ^ 0x21,
+					ord(substr(val, 5, 1)) ^ 0x12,
+					ord(substr(val, 6, 1)) ^ 0xa4,
+					ord(substr(val, 7, 1)) ^ 0x42
+				];
+				mapped = {
+					ip: join('.', ip),
+					port: u16(val, 2) ^ 0x2112
+				};
+				break;
+			}
+			if (at == 0x0001 && al >= 8) {
+				mapped = {
+					ip: join('.', [
+						ord(substr(val, 4, 1)),
+						ord(substr(val, 5, 1)),
+						ord(substr(val, 6, 1)),
+						ord(substr(val, 7, 1))
+					]),
+					port: u16(val, 2)
+				};
+				break;
+			}
+			i += 4 + al + ((4 - al % 4) % 4);
+		}
+
+		if (!mapped)
+			continue;
+
+		let changed = (from.address != target.address) || (from.port != target.port);
+		return {
+			ip: mapped.ip,
+			port: mapped.port,
+			from_ip: from.address,
+			from_port: from.port,
+			target_ip: target.address,
+			target_port: target.port,
+			changed: changed,
+			host: host
+		};
+	}
+
+	return null;
+}
+
+function change_test(sock, change) {
+	for (let srv in change_servers) {
+		let attempts = (srv[0] == 'stun.miwifi.com') ? 3 : 1;
+		for (let attempt = 0; attempt < attempts; attempt++) {
+			let r = probe(sock, srv[0], srv[1], change, 1200, 2);
+			if (r && r.changed)
+				return true;
+		}
+	}
+	return false;
+}
+
+let sock = s.create(s.AF_INET, s.SOCK_DGRAM);
+if (sock.bind({ family: s.AF_INET, address: '0.0.0.0', port: 0 }) != true) {
+	print('unknown\n');
+	exit(0);
+}
+
+let seen = [];
+let targets = [];
+
+for (let srv in servers) {
+	let r = probe(sock, srv[0], srv[1], null, 1400, 2);
+	if (!r)
+		continue;
+
+	let dup = false;
+	for (let t in targets) {
+		if (t.ip == r.target_ip && t.port == r.target_port) {
+			dup = true;
+			break;
+		}
+	}
+	if (dup)
+		continue;
+
+	targets[length(targets)] = { ip: r.target_ip, port: r.target_port };
+	seen[length(seen)] = r;
+
+	if (length(seen) >= 3)
+		break;
+}
+
+if (length(seen) < 2) {
+	sock.close();
+	print('unknown\n');
+	exit(0);
+}
+
+/* Symmetric NAT gives every destination a different mapped port. Allow an
+ * occasional outlier as long as another port repeats (majority rule), since
+ * carrier-grade NAT pools may re-balance a single probe. */
+let port_count = {};
+let max_same = 0;
+for (let r in seen) {
+	let k = '' + r.port;
+	port_count[k] = (port_count[k] || 0) + 1;
+	if (port_count[k] > max_same)
+		max_same = port_count[k];
+}
+
+if (max_same < 2) {
+	sock.close();
+	print('symmetric\n');
+	exit(0);
+}
+
+let fullcone = change_test(sock, 6);
+let restricted = false;
+
+if (!fullcone) {
+	restricted = change_test(sock, 2);
+	/* retry the stricter change-IP+port probe once before reporting restricted */
+	if (restricted)
+		fullcone = change_test(sock, 6);
+}
+
+sock.close();
+
+if (fullcone)
+	print('fullcone\n');
+else if (restricted)
+	print('restricted\n');
+else
+	print('cone\n');
