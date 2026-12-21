@@ -2431,6 +2431,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 
 /* equal-height dashboard rows + vertically balanced side cards */
 .ls-grid { align-items: stretch; }
+.ls-card.collapsed { align-self: start; }
 .ls-card:not(.collapsed)[data-card="resources"] .ls-card-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .ls-card:not(.collapsed)[data-card="waninfo"] .ls-card-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; }
 
