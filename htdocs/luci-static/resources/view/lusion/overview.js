@@ -35,6 +35,7 @@ var ICON = {
 	clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
 	traffic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M7 15l3.5-4 3 2.5L18 8"/></svg>',
 	resources: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none"/></svg>',
+	router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M10 16.5h.01M13 16.5h.01"/><path d="M8 10l2-2M16 10l-2-2M12 11V7"/></svg>',
 	clients: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
 	globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9z"/></svg>',
 	pon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h9a4 4 0 0 1 0 8H4"/><path d="M16 4l4 4-4 4"/><circle cx="19" cy="18" r="1.6"/></svg>',
@@ -167,8 +168,9 @@ function parseMeminfo(text) {
 	if (!v.MemTotal) return null;
 	var cache = (v.Buffers || 0) + (v.Cached || 0) + (v.SReclaimable || 0);
 	var free = v.MemFree || 0;
-	var used = Math.max(0, v.MemTotal - free - cache);
-	return { total: v.MemTotal, used: used, cache: cache, free: free };
+	var avail = v.MemAvailable != null ? v.MemAvailable : Math.min(v.MemTotal, free + cache);
+	var used = Math.max(0, v.MemTotal - avail);
+	return { total: v.MemTotal, used: used, avail: avail, cache: cache, free: free };
 }
 
 function parseCpu(text) {
@@ -824,40 +826,86 @@ function kpiHtml(d) {
 		'</section>';
 }
 
+function fmtPair(usedBytes, totalBytes) {
+	if (usedBytes == null || totalBytes == null) return '--';
+	var u = fmtBytes(usedBytes), t = fmtBytes(totalBytes);
+	var um = /^([0-9.]+)\s*(\S+)$/.exec(u), tm = /^([0-9.]+)\s*(\S+)$/.exec(t);
+	if (um && tm && um[2] === tm[2]) return um[1] + ' / ' + tm[1] + ' ' + tm[2];
+	return u + ' / ' + t;
+}
+
 function resourcesBody(d) {
 	var cpu = d.cpu != null ? d.cpu : null;
-	var memPct = d.mem ? d.mem.used / d.mem.total * 100 : null;
+	var cpuPct = cpu != null ? Math.max(0, Math.min(100, cpu)) : null;
+	var cpuTone = cpuPct == null ? 'down' : (cpuPct >= 80 ? 'danger' : (cpuPct >= 60 ? 'warn' : 'down'));
+	var segCount = 6;
+	var onSegs = cpuPct == null ? 0 : Math.max(cpuPct > 0 ? 1 : 0, Math.round(cpuPct / 100 * segCount));
+	var segs = '';
+	for (var i = 0; i < segCount; i++)
+		segs += '<span class="ls-hw-seg' + (i < onSegs ? ' is-on tone-' + cpuTone : '') + '"></span>';
+	var freqTxt = '--';
+	if (d.cpuFreq != null && !isNaN(d.cpuFreq))
+		freqTxt = d.cpuFreq >= 1000 ? (d.cpuFreq / 1000).toFixed(1) + ' GHz' : Math.round(d.cpuFreq) + ' MHz';
+	var cpuSpec = (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + freqTxt;
+
+	var mem = d.mem;
+	var memPct = mem && mem.total ? mem.used / mem.total * 100 : null;
+	var memBarW = memPct == null ? 0 : Math.min(100, Math.max(2, memPct));
+	var memTone = memPct == null ? 'down' : (memPct >= 85 ? 'danger' : (memPct >= 70 ? 'warn' : 'down'));
+	var memText = mem ? fmtPair(mem.used, mem.total) : '--';
+
+	var root = d.info && d.info.root ? d.info.root : null;
+	var stPct = null, stText = '--', stUsed = null, stTotal = null, stAvail = null;
+	if (root && root.total) {
+		stTotal = Number(root.total) * 1024;
+		stAvail = Number(root.avail != null ? root.avail : root.free) * 1024;
+		stUsed = Math.max(0, stTotal - stAvail);
+		stPct = stTotal ? stUsed / stTotal * 100 : null;
+		stText = fmtPair(stUsed, stTotal);
+	}
+	var stBarW = stPct == null ? 0 : Math.min(100, Math.max(2, stPct));
+	var stLow = stAvail != null && stAvail < 2 * 1048576;
+	var stTone = stLow ? 'danger' : (stPct != null && stPct >= 80 ? 'warn' : 'down');
+
 	var temp = d.temp != null ? d.temp : null;
 	var wifiTemp = d.wifiTemp != null ? d.wifiTemp : null;
-	var hot = temp != null && temp >= 70;
-	var cpuModel = d.socModel || d.cpuModel || (d.board && d.board.system) || '--';
-	var cpuSpec = (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + fmtFreq(d.cpuFreq);
-	var memTotal = d.mem ? fmtBytes(d.mem.total) : '--';
-	var memUsed = d.mem ? fmtBytes(d.mem.used) : '--';
-	var tempCpu = temp != null ? temp.toFixed(0) + '°C' : '--';
-	var tempWifi = (wifiTemp != null || (d.wifi && d.wifi.length)) ? (wifiTemp != null ? wifiTemp.toFixed(0) + '°C' : '--') : null;
-	var html = '<div class="ls-rings">' +
-		gaugeSvg(cpu || 0, 'cpu', '#6366f1', '#a78bfa', '', cpu != null ? cpu.toFixed(0) + '%' : '--', ICON.cpu, '') +
-		gaugeSvg(memPct || 0, 'mem', '#f59e0b', '#fb923c', '', memPct != null ? memPct.toFixed(0) + '%' : '--', ICON.mem, '') +
-		gaugeSvg(temp != null ? Math.min(100, temp) : 0, 'temp', hot ? '#ef4444' : '#10b981', hot ? '#f87171' : '#6ee7b7', '', temp != null ? temp.toFixed(0) + '°C' : '--', ICON.temp, '') +
-		'</div>';
+	var hasWifiTemp = wifiTemp != null || (d.wifi && d.wifi.length);
+	function tempGauge(label, val) {
+		if (val == null) return '';
+		var lvl = val >= 75 ? 'danger' : (val >= 62 ? 'warn' : 'ok');
+		var pct = Math.max(8, Math.min(100, ((val - 20) / 70) * 100));
+		return '<div class="ls-hw-temp-gauge tone-' + lvl + '">' +
+			'<div class="ls-hw-temp-head"><span class="ls-hw-temp-k">' + label + '</span><strong class="ls-hw-temp-v">' + val.toFixed(1) + '°C</strong></div>' +
+			'<div class="ls-hw-temp-track"><div class="ls-hw-temp-fill" style="clip-path:inset(0 ' + (100 - pct).toFixed(1) + '% 0 0 round 999px)"></div></div>' +
+			'</div>';
+	}
+	var tempGauges = tempGauge('CPU', temp) + (hasWifiTemp ? tempGauge('Wi-Fi', wifiTemp) : '');
+	if (!tempGauges) tempGauges = '<span class="ls-hw-temp-empty">此设备未提供温度</span>';
+	var tempCls = 'ls-hw-temp-grid' + ((temp != null && hasWifiTemp) ? '' : ' is-single');
 
-	var flow = d.flow || {};
-	var npu = flow.hw != null ? flow.hw : '--';
-	var swFlow = flow.sw != null ? flow.sw : '--';
-	html += '<div class="ls-sysinfo">' +
-		'<div class="ls-sysitem cpu"><span class="ls-sysitem-k">' + ICON.cpu + '<span>CPU</span></span><span class="ls-sysitem-v">' + (cpu != null ? cpu.toFixed(0) + '%' : '--') + '</span></div>' +
-		'<div class="ls-sysitem"><span class="ls-sysitem-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>NPU</span></span><span class="ls-sysitem-v">' + esc(npu) + '</span></div>' +
-		'<div class="ls-sysitem"><span class="ls-sysitem-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M17 15l3 2-3 2"/></svg><span>Flow</span></span><span class="ls-sysitem-v">' + esc(swFlow) + '</span></div>' +
-		'</div>';
-
-	html += '<div class="ls-restats">' +
-		'<div class="ls-restat cpu" title="CPU：' + esc(cpuModel) + ' · ' + esc(cpuSpec) + '"><span class="ls-restat-k">' + ICON.cpu + '<span>CPU</span></span>' +
-			'<strong class="ls-restat-main">' + esc(cpuModel) + '</strong><span class="ls-restat-sub">' + esc(cpuSpec) + '</span></div>' +
-		'<div class="ls-restat mem" title="内存：共 ' + esc(memTotal) + '，已用 ' + esc(memUsed) + '"><span class="ls-restat-k">' + ICON.mem + '<span>内存</span></span>' +
-			'<strong class="ls-restat-main">共 ' + esc(memTotal) + '</strong><span class="ls-restat-sub">已用 ' + esc(memUsed) + '</span></div>' +
-		'<div class="ls-restat temp" title="CPU ' + esc(tempCpu) + (tempWifi ? '，WiFi ' + esc(tempWifi) : '') + '"><span class="ls-restat-k">' + ICON.temp + '<span>温度</span></span>' +
-			'<strong class="ls-restat-main">CPU ' + esc(tempCpu) + '</strong><span class="ls-restat-sub">' + (tempWifi ? 'WiFi ' + esc(tempWifi) : '&nbsp;') + '</span></div>' +
+	var html = '<div class="ls-hw">' +
+		'<div class="ls-hw-row ls-hw-metric">' +
+			'<span class="ls-hw-label">CPU</span>' +
+			'<strong class="ls-hw-pct">' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong>' +
+			'<div class="ls-hw-segs">' + segs + '</div>' +
+			'<span class="ls-hw-right" title="' + esc(cpuSpec) + '">' + esc(cpuSpec) + '</span>' +
+		'</div>' +
+		'<div class="ls-hw-row ls-hw-metric">' +
+			'<span class="ls-hw-label">内存</span>' +
+			'<strong class="ls-hw-pct">' + (memPct != null ? memPct.toFixed(0) + '%' : '--') + '</strong>' +
+			'<div class="ls-hw-track"><div class="ls-hw-fill tone-' + memTone + '" style="width:' + memBarW.toFixed(1) + '%"></div></div>' +
+			'<span class="ls-hw-right" title="' + esc(memText) + '">' + esc(memText) + '</span>' +
+		'</div>' +
+		'<div class="ls-hw-row ls-hw-metric">' +
+			'<span class="ls-hw-label">存储</span>' +
+			'<strong class="ls-hw-pct">' + (stPct != null ? stPct.toFixed(0) + '%' : '--') + '</strong>' +
+			'<div class="ls-hw-track"><div class="ls-hw-fill tone-' + stTone + '" style="width:' + stBarW.toFixed(1) + '%"></div></div>' +
+			'<span class="ls-hw-right' + (stLow ? ' is-warn' : '') + '" title="' + esc(stText) + '">' + esc(stText) + (stLow ? ' (空间不足)' : '') + '</span>' +
+		'</div>' +
+		'<div class="ls-hw-row ls-hw-temp-row">' +
+			'<span class="ls-hw-label">温度</span>' +
+			'<div class="' + tempCls + '">' + tempGauges + '</div>' +
+		'</div>' +
 		'</div>';
 	return html;
 }
@@ -1557,7 +1605,7 @@ return view.extend({
 				'</section>' +
 				'<section class="ls-card ls-col-4' + cardOpen('resources') + '" data-card="resources">' +
 					'<div class="ls-card-head">' +
-						'<div class="ls-card-title"><span class="ls-ico">' + ICON.resources + '</span>系统资源</div>' +
+						'<div class="ls-card-title"><span class="ls-ico">' + ICON.router + '</span>路由器状态</div>' +
 						'<div class="ls-card-tools">' + cardToggle('resources') + '</div>' +
 					'</div>' +
 					'<div class="ls-card-body" id="ls-resources-body">' + resourcesBody(d) + '</div>' +

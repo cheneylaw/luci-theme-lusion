@@ -2308,6 +2308,53 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-restat-main { font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.2px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .ls-restat-sub { font-size: 10.5px; font-weight: 600; opacity: .92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; font-variant-numeric: tabular-nums; }
 
+:root { --ls-hw-bar: #0f99a8; }
+:root[data-darkmode="true"] { --ls-hw-bar: #22b8d9; }
+#ls-resources-body { display: flex; flex-direction: column; padding-bottom: 10px; }
+.ls-hw { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.ls-hw-row { border-bottom: 1px solid var(--ls-line); min-width: 0; }
+.ls-hw-row:last-child { border-bottom: 0; }
+.ls-hw-metric {
+	flex: 1;
+	display: grid;
+	grid-template-columns: 38px 36px minmax(56px, 1fr) 112px;
+	align-items: center;
+	gap: 10px;
+	min-height: 46px;
+}
+.ls-hw-label { font-size: 13px; color: var(--ls-text-2); white-space: nowrap; }
+.ls-hw-pct { font-size: 14px; font-weight: 700; color: var(--ls-text); text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ls-hw-right { font-size: 11px; color: var(--ls-text-3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ls-hw-right.is-warn { color: var(--ls-red); font-weight: 600; }
+.ls-hw-segs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; width: 100%; align-items: center; }
+.ls-hw-seg { height: 7px; border-radius: 999px; background: var(--ls-track); transition: background .25s ease; }
+.ls-hw-seg.is-on { background: var(--ls-hw-bar); }
+.ls-hw-seg.is-on.tone-warn { background: #f59e0b; }
+.ls-hw-seg.is-on.tone-danger { background: #ef4444; }
+.ls-hw-track { width: 100%; height: 7px; border-radius: 999px; background: var(--ls-track); overflow: hidden; }
+.ls-hw-fill { height: 100%; border-radius: 999px; background: var(--ls-hw-bar); transition: width .35s ease; }
+.ls-hw-fill.tone-warn { background: #f59e0b; }
+.ls-hw-fill.tone-danger { background: #ef4444; }
+.ls-hw-temp-row {
+	flex: 1;
+	display: grid;
+	grid-template-columns: 38px minmax(0, 1fr);
+	align-items: center;
+	gap: 10px;
+	padding: 10px 0 2px;
+}
+.ls-hw-temp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+.ls-hw-temp-grid.is-single { grid-template-columns: minmax(0, 1fr); }
+.ls-hw-temp-gauge { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ls-hw-temp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.ls-hw-temp-k { font-size: 11px; color: var(--ls-text-3); font-weight: 500; white-space: nowrap; }
+.ls-hw-temp-v { font-size: 12px; font-weight: 700; color: var(--ls-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ls-hw-temp-gauge.tone-warn .ls-hw-temp-v { color: #d97706; }
+.ls-hw-temp-gauge.tone-danger .ls-hw-temp-v { color: var(--ls-red); }
+.ls-hw-temp-track { position: relative; width: 100%; height: 7px; border-radius: 999px; background: var(--ls-track); overflow: hidden; }
+.ls-hw-temp-fill { position: absolute; inset: 0; border-radius: 999px; background: linear-gradient(90deg, #22c55e 0%, #84cc16 36%, #f59e0b 68%, #ef4444 100%); transition: clip-path .35s ease; }
+.ls-hw-temp-empty { font-size: 11.5px; color: var(--ls-text-3); }
+
 /* Clients table */
 .ls-client-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ls-text-2); white-space: nowrap; font-weight: 600; }
 .ls-client-stat-ico { width: 13px; height: 13px; display: inline-flex; color: var(--ls-text-3); }
@@ -2519,6 +2566,12 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-restat-main { font-size: 11.5px; }
 	.ls-restat-sub { font-size: 9.5px; }
 	.ls-restat-k { font-size: 10px; }
+	.ls-hw-metric { grid-template-columns: 34px 32px minmax(36px, 1fr) 104px; gap: 8px; min-height: 44px; }
+	.ls-hw-right { font-size: 10px; }
+	.ls-hw-label { font-size: 12.5px; }
+	.ls-hw-pct { font-size: 13px; }
+	.ls-hw-temp-row { grid-template-columns: 34px minmax(0, 1fr); gap: 8px; }
+	.ls-hw-temp-grid { gap: 10px; }
 	.ls-pon-cell { padding: 0 8px; }
 	.ls-pon-cell .v { font-size: 13px; }
 	.ls-info-row .v.mono { font-size: 10.5px; }
