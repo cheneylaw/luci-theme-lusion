@@ -56,6 +56,50 @@ def collect():
     return items
 
 
+def esbuild_cmd():
+    """Return an esbuild command prefix when minification is available."""
+    env_bin = os.environ.get("ESBUILD_BIN")
+    if env_bin:
+        return [env_bin]
+    found = shutil.which("esbuild")
+    if found:
+        return [found]
+    if os.environ.get("LUSION_MINIFY", "") == "1":
+        npx = shutil.which("npx")
+        if npx:
+            return [npx, "--yes", "esbuild"]
+    return None
+
+
+def minify_items(items):
+    """Minify shipped CSS/JS into a temp staging directory (source stays readable)."""
+    cmd_prefix = esbuild_cmd()
+    if not cmd_prefix:
+        print("minify skipped (install esbuild or set ESBUILD_BIN / LUSION_MINIFY=1)")
+        return items, None
+    tmpdir = tempfile.mkdtemp(prefix="lusion-min-")
+    outputs = {}
+    out_items = []
+    try:
+        for dest, src, mode in items:
+            if dest.endswith((".css", ".js")):
+                if src not in outputs:
+                    ext = os.path.splitext(src)[1]
+                    out = os.path.join(tmpdir, f"f{len(outputs)}{ext}")
+                    r = subprocess.run(cmd_prefix + [src, "--minify", "--charset=utf8", "--log-level=error", "--outfile=" + out],
+                                       capture_output=True, text=True)
+                    if r.returncode != 0:
+                        raise SystemExit(f"minify failed for {src}: {r.stderr.strip()}")
+                    outputs[src] = out
+                out_items.append((dest, outputs[src], mode))
+            else:
+                out_items.append((dest, src, mode))
+        return out_items, tmpdir
+    except Exception:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise
+
+
 def tgz_add_bytes(tar, name, data, mode="0644", mtime=None):
     info = tarfile.TarInfo(name)
     info.size = len(data)
@@ -269,29 +313,36 @@ def ar_member(name, data):
 def main():
     os.makedirs(DIST, exist_ok=True)
     items = collect()
+    raw_total = sum(os.path.getsize(s) for _, s, _ in items)
+    items, min_tmpdir = minify_items(items)
     total = sum(os.path.getsize(s) for _, s, _ in items)
+    if total != raw_total:
+        print(f"minified assets: {raw_total} -> {total} bytes")
+    try:
+        # usr/share/lusion/files.list is generated; account for it in the file list too
+        rels = [d for d, _, _ in items] + ["usr/share/lusion/files.list"]
+        files_list = "\n".join("/" + r for r in sorted(rels)) + "\n"
 
-    # usr/share/lusion/files.list is generated; account for it in the file list too
-    rels = [d for d, _, _ in items] + ["usr/share/lusion/files.list"]
-    files_list = "\n".join("/" + r for r in sorted(rels)) + "\n"
+        data_tar = build_data_tar(items, files_list)
+        control_tar = build_control_tar(total // 1024)
 
-    data_tar = build_data_tar(items, files_list)
-    control_tar = build_control_tar(total // 1024)
+        ipk_name = f"{PKG}_{VERSION}-{RELEASE}_all.ipk"
+        ipk_path = os.path.join(DIST, ipk_name)
+        with open(ipk_path, "wb") as fh:
+            fh.write(b"!<arch>\n")
+            fh.write(ar_member("debian-binary", b"2.0\n"))
+            fh.write(ar_member("control.tar.gz", control_tar))
+            fh.write(ar_member("data.tar.gz", data_tar))
 
-    ipk_name = f"{PKG}_{VERSION}-{RELEASE}_all.ipk"
-    ipk_path = os.path.join(DIST, ipk_name)
-    with open(ipk_path, "wb") as fh:
-        fh.write(b"!<arch>\n")
-        fh.write(ar_member("debian-binary", b"2.0\n"))
-        fh.write(ar_member("control.tar.gz", control_tar))
-        fh.write(ar_member("data.tar.gz", data_tar))
+        files_name = f"lusion-files-v{VERSION}.tar.gz"
+        files_path = os.path.join(DIST, files_name)
+        with open(files_path, "wb") as fh:
+            fh.write(data_tar)
 
-    files_name = f"lusion-files-v{VERSION}.tar.gz"
-    files_path = os.path.join(DIST, files_name)
-    with open(files_path, "wb") as fh:
-        fh.write(data_tar)
-
-    apk_path = build_apk(items, files_list)
+        apk_path = build_apk(items, files_list)
+    finally:
+        if min_tmpdir:
+            shutil.rmtree(min_tmpdir, ignore_errors=True)
 
     sums = {}
     outputs = [ipk_path, files_path]

@@ -34,7 +34,6 @@ var ICON = {
 	lan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M7 18v3M17 18v3M8 13.5h.01M12 13.5h.01M16 13.5h.01"/></svg>',
 	clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
 	traffic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M7 15l3.5-4 3 2.5L18 8"/></svg>',
-	resources: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none"/></svg>',
 	router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M10 16.5h.01M13 16.5h.01"/><path d="M8 10l2-2M16 10l-2-2M12 11V7"/></svg>',
 	clients: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
 	globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9z"/></svg>',
@@ -42,15 +41,10 @@ var ICON = {
 	ports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10v4M11 10v4M15 10v4"/></svg>',
 	port: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="9" rx="2"/><path d="M8 17v3M16 17v3M8 12h8"/></svg>',
 	usb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v14M12 3l-2.5 2.5M12 3l2.5 2.5"/><circle cx="12" cy="19" r="2"/><path d="M12 13l-4-2.5M12 11l4-2.5"/></svg>',
-	cpu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>',
-	mem: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 17v3M12 17v3M17 17v3M7 11h10"/></svg>',
-	temp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>',
 	pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-6 4.2 12 2.2-6H21"/></svg>',
 	dns: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h7M11 16.5h7"/></svg>',
 	ethernet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v5M11 5v5M15 5v5M19 5v5M6 13h12v6H6z"/></svg>',
 	wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2.5l2-5.5 2.5 11 2.5-8 2 5 2-2.5H22"/></svg>',
-	layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
-	storage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
 	refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>',
 	wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5a13 13 0 0 1 17 0"/><path d="M6.5 12.8a8.7 8.7 0 0 1 11 0"/><path d="M9.5 16a4.2 4.2 0 0 1 5 0"/><circle cx="12" cy="19" r=".9" fill="currentColor" stroke="none"/></svg>',
 	chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
@@ -543,25 +537,12 @@ function renderChart(samples, range) {
 		'</div></div>';
 }
 
-function gaugeSvg(pct, id, c1, c2, label, text, icon, subHtml) {
-	var r = 35, C = 2 * Math.PI * r, ARC = C * 0.75;
-	var p = Math.max(0, Math.min(100, pct || 0));
-	var dash = (p / 100 * ARC).toFixed(1);
-	return '<div class="ls-ring">' +
-		'<div class="ls-ring-wrap"><svg viewBox="0 0 88 88">' +
-		'<defs><linearGradient id="ls-gg-' + id + '" x1="0" y1="1" x2="1" y2="0">' +
-		'<stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs>' +
-		'<circle class="ls-ring-track" cx="44" cy="44" r="' + r + '" stroke-dasharray="' + ARC.toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(135 44 44)"/>' +
-		(p > 0.5 ? '<circle class="ls-ring-val" cx="44" cy="44" r="' + r + '" stroke="url(#ls-gg-' + id + ')" stroke-dasharray="' + dash + ' ' + C.toFixed(1) + '" transform="rotate(135 44 44)"/>' : '') +
-		'</svg><div class="ls-ring-num">' + esc(text) + '</div></div>' +
-		(label ? '<div class="ls-ring-label"><span class="ls-ring-ico">' + icon + '</span><span>' + esc(label) + '</span></div>' : '') +
-		(subHtml ? '<div class="ls-ring-sub">' + subHtml + '</div>' : '') + '</div>';
-}
-
 /* ---------- state ---------- */
 
 var hostIconCache = {};
 var ouiLoader = null;
+
+var staticData = { board: null, cpuinfo: null, soc: null };
 
 var state = {
 	prevCpu: null,
@@ -626,9 +607,36 @@ function devCounter(devices, net, dev) {
 	return null;
 }
 
+function boardInfo() {
+	if (staticData.board)
+		return Promise.resolve(staticData.board);
+	return callBoard().then(function (v) {
+		if (v) staticData.board = v;
+		return v || {};
+	}).catch(function () { return null; });
+}
+
+function readStaticText(path, key) {
+	if (staticData[key] != null)
+		return Promise.resolve(staticData[key]);
+	return readText(path).then(function (v) {
+		if (v != null) staticData[key] = v;
+		return v;
+	});
+}
+
+function readStaticExec(path, key) {
+	if (staticData[key] != null)
+		return Promise.resolve(staticData[key]);
+	return fs.exec(path).catch(function () { return null; }).then(function (v) {
+		if (v != null) staticData[key] = v;
+		return v;
+	});
+}
+
 function collect() {
 	return Promise.all([
-		callBoard().catch(function () { return null; }),
+		boardInfo(),
 		callInfo().catch(function () { return null; }),
 		callIfaces().catch(function () { return null; }),
 		callDevices().catch(function () { return null; }),
@@ -647,8 +655,8 @@ function collect() {
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
 		fs.exec('/usr/libexec/lusion-wifi-temp').catch(function () { return null; }),
 		callTrafficSummary().catch(function () { return null; }),
-		readText('/proc/cpuinfo'),
-		fs.exec('/usr/libexec/lusion-soc').catch(function () { return null; })
+		readStaticText('/proc/cpuinfo', 'cpuinfo'),
+		readStaticExec('/usr/libexec/lusion-soc', 'soc')
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -1615,6 +1623,19 @@ function portList(d) {
 	return '<div class="ls-ports">' + tiles.join('') + '</div>';
 }
 
+function setHtmlCached(el, html) {
+	if (!el || el._lsHtml === html)
+		return false;
+	el.innerHTML = html;
+	el._lsHtml = html;
+	return true;
+}
+
+function seedHtmlCache(root, id, html) {
+	var el = root.querySelector('#' + id);
+	if (el) el._lsHtml = html;
+}
+
 /* ---------- view ---------- */
 
 return view.extend({
@@ -1637,8 +1658,16 @@ return view.extend({
 		var hasPon = !!d.pon;
 		var ponCol = (hasPon && hasWifi) ? 'ls-col-8' : 'ls-col-12';
 		var wifiCol = hasPon ? 'ls-col-4' : 'ls-col-12';
+		var heroMarkup = heroHtml(d, homeIp);
+		var trafficHtml = renderChart(trafficSamples(state.range), state.range);
+		var resourcesHtml = resourcesBody(d);
+		var clientsHtml = clientsBody(d);
+		var wanHtml = wanInfoBody(d);
+		var ponHtml = hasPon ? ponBody(d.pon, !!(hasPon && hasWifi)) : '';
+		var wifiListHtml = hasWifi ? wifiListBody(wifi) : '';
+		var portsHtml = portList(d);
 		root.innerHTML =
-			heroHtml(d, homeIp) +
+			heroMarkup +
 			kpiHtml(d) +
 			'<div class="ls-grid">' +
 				'<section class="ls-card ls-col-8' + cardOpen('traffic') + '" data-card="traffic">' +
@@ -1651,14 +1680,14 @@ return view.extend({
 								'<button type="button" class="ls-seg-btn' + (state.range === '7d' ? ' active' : '') + '" data-range="7d">7天</button>' +
 							'</div>' + cardToggle('traffic') + '</div>' +
 					'</div>' +
-					'<div class="ls-card-body" id="ls-traffic-body">' + renderChart(trafficSamples(state.range), state.range) + '</div>' +
+					'<div class="ls-card-body" id="ls-traffic-body">' + trafficHtml + '</div>' +
 				'</section>' +
 				'<section class="ls-card ls-col-4' + cardOpen('resources') + '" data-card="resources">' +
 					'<div class="ls-card-head">' +
 						'<div class="ls-card-title"><span class="ls-ico">' + ICON.router + '</span>路由器状态</div>' +
 						'<div class="ls-card-tools">' + cardToggle('resources') + '</div>' +
 					'</div>' +
-					'<div class="ls-card-body" id="ls-resources-body">' + resourcesBody(d) + '</div>' +
+					'<div class="ls-card-body" id="ls-resources-body">' + resourcesHtml + '</div>' +
 				'</section>' +
 			'</div>' +
 			'<div class="ls-grid">' +
@@ -1667,19 +1696,19 @@ return view.extend({
 						'<div class="ls-card-title"><span class="ls-ico">' + ICON.clients + '</span>客户端</div>' +
 						'<div class="ls-card-tools"><span class="ls-client-stat" title="活跃客户端（有连接或流量） / DHCP 租约总数"><span class="ls-client-stat-ico">' + ICON.refresh + '</span><span id="ls-client-count">' + esc(clientStatText(d)) + '</span></span>' + cardToggle('clients') + '</div>' +
 					'</div>' +
-					'<div class="ls-card-body" id="ls-clients-body">' + clientsBody(d) + '</div>' +
+					'<div class="ls-card-body" id="ls-clients-body">' + clientsHtml + '</div>' +
 				'</section>' +
 				'<section class="ls-card ls-col-4' + cardOpen('waninfo') + '" data-card="waninfo">' +
 					'<div class="ls-card-head">' +
 						'<div class="ls-card-title"><span class="ls-ico">' + ICON.globe + '</span>上网信息</div>' +
 						'<div class="ls-card-tools"><span class="ls-pill ' + (d.up ? 'ok' : 'err') + '" id="ls-wan-proto"><i class="ls-dot"></i>' + esc(protoTxt) + '</span>' + cardToggle('waninfo') + '</div>' +
 					'</div>' +
-					'<div class="ls-card-body" id="ls-wan-body">' + wanInfoBody(d) + '</div>' +
+					'<div class="ls-card-body" id="ls-wan-body">' + wanHtml + '</div>' +
 				'</section>' +
 			'</div>' +
 			((hasPon || hasWifi) ?
 				'<div class="ls-grid">' +
-				'<section class="ls-card ' + ponCol + (hasPon ? '' : ' ls-hidden') + cardOpen('pon') + '" data-card="pon" id="ls-pon-card">' + ponBody(d.pon, !!(hasPon && hasWifi)) + '</section>' +
+				'<section class="ls-card ' + ponCol + (hasPon ? '' : ' ls-hidden') + cardOpen('pon') + '" data-card="pon" id="ls-pon-card">' + ponHtml + '</section>' +
 				(hasWifi ? '<section class="ls-card ' + wifiCol + cardOpen('wifi') + '" data-card="wifi" id="ls-wifi-card">' + wifiBody(wifi) + '</section>' : '') +
 				'</div>' : '') +
 			'<section class="ls-card ls-col-12' + cardOpen('ports') + '" data-card="ports">' +
@@ -1687,8 +1716,18 @@ return view.extend({
 					'<div class="ls-card-title"><span class="ls-ico">' + ICON.ports + '</span>物理接口</div>' +
 					'<div class="ls-card-tools">' + cardToggle('ports') + '</div>' +
 				'</div>' +
-				'<div class="ls-card-body" id="ls-ports-body">' + portList(d) + '</div>' +
+				'<div class="ls-card-body" id="ls-ports-body">' + portsHtml + '</div>' +
 			'</section>';
+
+		var heroEl = root.querySelector('.ls-hero');
+		if (heroEl) heroEl._lsHtml = heroMarkup;
+		seedHtmlCache(root, 'ls-traffic-body', trafficHtml);
+		seedHtmlCache(root, 'ls-resources-body', resourcesHtml);
+		seedHtmlCache(root, 'ls-clients-body', clientsHtml);
+		seedHtmlCache(root, 'ls-wan-body', wanHtml);
+		seedHtmlCache(root, 'ls-ports-body', portsHtml);
+		if (hasPon) seedHtmlCache(root, 'ls-pon-card', ponHtml);
+		if (hasWifi) seedHtmlCache(root, 'ls-wifi-body', wifiListHtml);
 
 		/* physical port hover / focus / tap info card */
 		function portFromEvent(ev) {
@@ -1790,7 +1829,7 @@ return view.extend({
 		function update(next) {
 			var $ = function (id) { return root.querySelector('#' + id); };
 			var rx = fmtRate(next.rx), tx = fmtRate(next.tx);
-			var el;
+			var el, html;
 
 			if ((el = $('ls-kpi-rx'))) el.innerHTML = rx.v + ' <small>' + rx.u + '</small>';
 			if ((el = $('ls-kpi-tx'))) el.innerHTML = tx.v + ' <small>' + tx.u + '</small>';
@@ -1798,29 +1837,30 @@ return view.extend({
 			if ((el = $('ls-kpi-connbar')) && next.conn != null && next.connMax) el.style.width = Math.min(100, next.conn / next.connMax * 100).toFixed(1) + '%';
 			if ((el = $('ls-kpi-leases'))) el.innerHTML = next.leases.length + ' <small>台</small>';
 			if ((el = $('ls-client-count'))) el.textContent = clientStatText(next);
-			if ((el = $('ls-traffic-body'))) el.innerHTML = renderChart(trafficSamples(state.range), state.range);
-			if ((el = $('ls-resources-body'))) el.innerHTML = resourcesBody(next);
-			if ((el = $('ls-clients-body'))) { el.innerHTML = clientsBody(next); resolveClientIcons(el); }
-			if ((el = $('ls-wan-body'))) el.innerHTML = wanInfoBody(next);
+			if ((el = $('ls-traffic-body'))) setHtmlCached(el, renderChart(trafficSamples(state.range), state.range));
+			if ((el = $('ls-resources-body'))) setHtmlCached(el, resourcesBody(next));
+			if ((el = $('ls-clients-body')) && setHtmlCached(el, clientsBody(next))) resolveClientIcons(el);
+			if ((el = $('ls-wan-body'))) setHtmlCached(el, wanInfoBody(next));
 			if ((el = $('ls-wan-proto'))) {
 				el.className = 'ls-pill ' + (next.up ? 'ok' : 'err');
 				el.innerHTML = '<i class="ls-dot"></i>' + esc(next.main && next.main.proto ? String(next.main.proto).toUpperCase() : '--');
 			}
 			state.d = next;
-			if ((el = $('ls-ports-body'))) { el.innerHTML = portList(next); refreshPortTip(); }
+			if ((el = $('ls-ports-body')) && setHtmlCached(el, portList(next))) refreshPortTip();
 
 			var ponCard = $('ls-pon-card');
 			if (ponCard) {
 				if (next.pon) {
 					ponCard.classList.remove('ls-hidden');
-					ponCard.innerHTML = ponBody(next.pon, ponCard.classList.contains('ls-col-8'));
+					setHtmlCached(ponCard, ponBody(next.pon, ponCard.classList.contains('ls-col-8')));
 				} else {
 					ponCard.classList.add('ls-hidden');
 					ponCard.innerHTML = '';
+					ponCard._lsHtml = '';
 				}
 			}
 			var wifiBodyEl = $('ls-wifi-body');
-			if (wifiBodyEl && next.wifi) wifiBodyEl.innerHTML = wifiListBody(next.wifi);
+			if (wifiBodyEl && next.wifi) setHtmlCached(wifiBodyEl, wifiListBody(next.wifi));
 			var wifiPill = $('ls-wifi-pill');
 			if (wifiPill && next.wifi) {
 				var winfo = wifiStatusInfo(next.wifi);
@@ -1830,16 +1870,21 @@ return view.extend({
 				}
 			}
 		}
-
 		poll.add(function () {
 			return collect().then(function (next) {
 				update(next);
 				if (next.board && next.board.hostname) {
 					var hero = root.querySelector('.ls-hero');
 					if (hero) {
-						var tmp = document.createElement('div');
-						tmp.innerHTML = heroHtml(next, homeIp);
-						if (tmp.firstElementChild) hero.replaceWith(tmp.firstElementChild);
+						var hh = heroHtml(next, homeIp);
+						if (hero._lsHtml !== hh) {
+							var tmp = document.createElement('div');
+							tmp.innerHTML = hh;
+							if (tmp.firstElementChild) {
+								tmp.firstElementChild._lsHtml = hh;
+								hero.replaceWith(tmp.firstElementChild);
+							}
+						}
 					}
 				}
 			}).catch(function () {});
