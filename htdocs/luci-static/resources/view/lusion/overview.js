@@ -196,6 +196,26 @@ function fmtFreq(mhz) {
 	return mhz >= 1000 ? (mhz / 1000).toFixed(2) + ' GHz' : Math.round(mhz) + ' MHz';
 }
 
+var ARM_CPU_PARTS = {
+	'0xd02': 'Cortex-A7', '0xd03': 'Cortex-A53', '0xd04': 'Cortex-A35', '0xd05': 'Cortex-A55',
+	'0xd06': 'Cortex-A65', '0xd07': 'Cortex-A57', '0xd08': 'Cortex-A72', '0xd09': 'Cortex-A73',
+	'0xd0a': 'Cortex-A75', '0xd0b': 'Cortex-A76', '0xd0c': 'Neoverse N1', '0xd0d': 'Cortex-A77',
+	'0xd40': 'Neoverse V1', '0xd41': 'Cortex-A78', '0xd42': 'Cortex-A78C', '0xd44': 'Cortex-X1',
+	'0xd46': 'Cortex-A510', '0xd47': 'Cortex-A710', '0xd48': 'Cortex-X2', '0xd49': 'Neoverse N2',
+	'0xd4d': 'Cortex-A715', '0xd4e': 'Cortex-X3', '0xd4f': 'Neoverse V2'
+};
+
+function parseCpuModel(text) {
+	if (!text) return null;
+	var m = text.match(/^model name\s*:\s*(.+)$/im);
+	if (m && m[1].trim()) return m[1].trim();
+	var part = text.match(/^CPU part\s*:\s*(0x[0-9a-f]+)/im);
+	if (part && ARM_CPU_PARTS[part[1].toLowerCase()]) return ARM_CPU_PARTS[part[1].toLowerCase()];
+	m = text.match(/^(?:Processor|Hardware|cpu model)\s*:\s*(.+)$/im);
+	if (m && m[1].trim()) return m[1].trim();
+	return null;
+}
+
 function parseTempRes(res) {
 	if (!res || res.code !== 0 || !res.stdout) return null;
 	var t = parseInt(String(res.stdout).trim().split(/\s+/)[0], 10);
@@ -518,7 +538,7 @@ function gaugeSvg(pct, id, c1, c2, label, text, icon, subHtml) {
 		'<circle class="ls-ring-track" cx="44" cy="44" r="' + r + '" stroke-dasharray="' + ARC.toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(135 44 44)"/>' +
 		(p > 0.5 ? '<circle class="ls-ring-val" cx="44" cy="44" r="' + r + '" stroke="url(#ls-gg-' + id + ')" stroke-dasharray="' + dash + ' ' + C.toFixed(1) + '" transform="rotate(135 44 44)"/>' : '') +
 		'</svg><div class="ls-ring-num">' + esc(text) + '</div></div>' +
-		'<div class="ls-ring-label"><span class="ls-ring-ico">' + icon + '</span><span>' + esc(label) + '</span></div>' +
+		(label ? '<div class="ls-ring-label"><span class="ls-ring-ico">' + icon + '</span><span>' + esc(label) + '</span></div>' : '') +
 		(subHtml ? '<div class="ls-ring-sub">' + subHtml + '</div>' : '') + '</div>';
 }
 
@@ -607,7 +627,8 @@ function collect() {
 		fs.exec('/usr/libexec/lusion-wifi').catch(function () { return null; }),
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
 		fs.exec('/usr/libexec/lusion-wifi-temp').catch(function () { return null; }),
-		callTrafficSummary().catch(function () { return null; })
+		callTrafficSummary().catch(function () { return null; }),
+		readText('/proc/cpuinfo')
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -627,6 +648,7 @@ function collect() {
 			cpuFreq: parseFreq(r[16]),
 			wifiTemp: parseTempRes(r[17]),
 			flow: (r[18] && typeof r[18] === 'object') ? r[18] : null,
+			cpuModel: parseCpuModel(r[19]),
 			now: now
 		};
 
@@ -792,14 +814,16 @@ function resourcesBody(d) {
 	var temp = d.temp != null ? d.temp : null;
 	var wifiTemp = d.wifiTemp != null ? d.wifiTemp : null;
 	var hot = temp != null && temp >= 70;
-	var cpuSub = '<span>' + (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + fmtFreq(d.cpuFreq) + '</span>';
-	var memSub = d.mem ? '<span>共 ' + esc(fmtBytes(d.mem.total)) + '</span><span>已用 ' + esc(fmtBytes(d.mem.used)) + '</span>' : '';
-	var tempSub = '<span>CPU ' + (temp != null ? temp.toFixed(0) + '°C' : '--') + '</span>' +
-		(wifiTemp != null || (d.wifi && d.wifi.length) ? '<span>WiFi ' + (wifiTemp != null ? wifiTemp.toFixed(0) + '°C' : '--') + '</span>' : '');
+	var cpuModel = d.cpuModel || (d.board && d.board.system) || '--';
+	var cpuSpec = (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + fmtFreq(d.cpuFreq);
+	var memTotal = d.mem ? fmtBytes(d.mem.total) : '--';
+	var memUsed = d.mem ? fmtBytes(d.mem.used) : '--';
+	var tempCpu = temp != null ? temp.toFixed(0) + '°C' : '--';
+	var tempWifi = (wifiTemp != null || (d.wifi && d.wifi.length)) ? (wifiTemp != null ? wifiTemp.toFixed(0) + '°C' : '--') : null;
 	var html = '<div class="ls-rings">' +
-		gaugeSvg(cpu || 0, 'cpu', '#6366f1', '#a78bfa', 'CPU', cpu != null ? cpu.toFixed(0) + '%' : '--', ICON.cpu, cpuSub) +
-		gaugeSvg(memPct || 0, 'mem', '#f59e0b', '#fb923c', '内存', memPct != null ? memPct.toFixed(0) + '%' : '--', ICON.mem, memSub) +
-		gaugeSvg(temp != null ? Math.min(100, temp) : 0, 'temp', hot ? '#ef4444' : '#10b981', hot ? '#f87171' : '#6ee7b7', '温度', temp != null ? temp.toFixed(0) + '°C' : '--', ICON.temp, tempSub) +
+		gaugeSvg(cpu || 0, 'cpu', '#6366f1', '#a78bfa', '', cpu != null ? cpu.toFixed(0) + '%' : '--', ICON.cpu, '') +
+		gaugeSvg(memPct || 0, 'mem', '#f59e0b', '#fb923c', '', memPct != null ? memPct.toFixed(0) + '%' : '--', ICON.mem, '') +
+		gaugeSvg(temp != null ? Math.min(100, temp) : 0, 'temp', hot ? '#ef4444' : '#10b981', hot ? '#f87171' : '#6ee7b7', '', temp != null ? temp.toFixed(0) + '°C' : '--', ICON.temp, '') +
 		'</div>';
 
 	var flow = d.flow || {};
@@ -811,47 +835,16 @@ function resourcesBody(d) {
 		'<div class="ls-sysitem"><span class="ls-sysitem-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M17 15l3 2-3 2"/></svg><span>Flow</span></span><span class="ls-sysitem-v">' + esc(swFlow) + '</span></div>' +
 		'</div>';
 
-	var used = d.mem ? fmtBytes(d.mem.used) : '--';
-	var cache = d.mem ? fmtBytes(d.mem.cache) : '--';
-	var root = d.info && d.info.root ? d.info.root : null;
-	var space = '--', spaceTip = '根文件系统空间';
-	if (root && root.total) {
-		var rt = Number(root.total) * 1024;
-		var ra = Number(root.avail != null ? root.avail : root.free) * 1024;
-		space = fmtBytes(rt);
-		spaceTip += '：可用 ' + fmtBytes(ra) + ' / 共 ' + fmtBytes(rt);
-	}
 	html += '<div class="ls-restats">' +
-		'<div class="ls-restat used" title="已用内存 ' + esc(used) + '"><span class="ls-restat-k">' + ICON.mem + '<span>已用</span></span><strong>' + esc(used) + '</strong></div>' +
-		'<div class="ls-restat cache" title="缓存与缓冲 ' + esc(cache) + '"><span class="ls-restat-k">' + ICON.layers + '<span>缓存</span></span><strong>' + esc(cache) + '</strong></div>' +
-		'<div class="ls-restat space" title="' + esc(spaceTip) + '"><span class="ls-restat-k">' + ICON.storage + '<span>空间</span></span><strong>' + esc(space) + '</strong></div>' +
+		'<div class="ls-restat cpu" title="CPU：' + esc(cpuModel) + ' · ' + esc(cpuSpec) + '"><span class="ls-restat-k">' + ICON.cpu + '<span>CPU</span></span>' +
+			'<strong class="ls-restat-main">' + esc(cpuModel) + '</strong><span class="ls-restat-sub">' + esc(cpuSpec) + '</span></div>' +
+		'<div class="ls-restat mem" title="内存：共 ' + esc(memTotal) + '，已用 ' + esc(memUsed) + '"><span class="ls-restat-k">' + ICON.mem + '<span>内存</span></span>' +
+			'<strong class="ls-restat-main">共 ' + esc(memTotal) + '</strong><span class="ls-restat-sub">已用 ' + esc(memUsed) + '</span></div>' +
+		'<div class="ls-restat temp" title="CPU ' + esc(tempCpu) + (tempWifi ? '，WiFi ' + esc(tempWifi) : '') + '"><span class="ls-restat-k">' + ICON.temp + '<span>温度</span></span>' +
+			'<strong class="ls-restat-main">CPU ' + esc(tempCpu) + '</strong><span class="ls-restat-sub">' + (tempWifi ? 'WiFi ' + esc(tempWifi) : '&nbsp;') + '</span></div>' +
 		'</div>';
 	return html;
 }
-
-/* ---------- online host device icons (firmware OUI database + type hints) ---------- */
-
-var HOST_SVG = {
-	computer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="4" width="14" height="11" rx="1.5"/><path d="M8.5 15v4m-4 0h8M2 12h13"/><rect x="18" y="3" width="4.5" height="17" rx="1"/><path d="M19.7 6h1.1m-1.1 3h1.1m-.55 7.5h.01"/></svg>',
-	phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="1.5" width="12" height="21" rx="2.5"/><path d="M10 4h4m-3 15.5h2"/></svg>',
-	tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>',
-	camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="12" rx="2.5"/><path d="M8 7l1.5-2.5h5L16 7"/><circle cx="12" cy="13" r="3.4"/></svg>',
-	speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><circle cx="12" cy="14" r="3.4"/><circle cx="12" cy="7" r="1.1"/></svg>',
-	printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8" rx="2"/><rect x="7" y="13" width="10" height="7.5" rx="1"/></svg>',
-	console: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="10" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="18" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
-	nas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16"/><circle cx="7.5" cy="6" r=".8" fill="currentColor" stroke="none"/><circle cx="7.5" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="7.5" cy="18" r=".8" fill="currentColor" stroke="none"/></svg>',
-	iot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><circle cx="12" cy="12" r="2.5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>',
-	router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12.5" width="18" height="6.5" rx="2"/><path d="M7 12.5V8M17 12.5V8M4.5 7.5l2-2M19.5 7.5l-2-2"/><circle cx="7.5" cy="15.8" r=".8" fill="currentColor" stroke="none"/><circle cx="10.5" cy="15.8" r=".8" fill="currentColor" stroke="none"/></svg>'
-};
-
-var HOST_SVG_TITLE = {
-	computer: '电脑', phone: '手机', tv: '电视 / 投影', camera: '摄像头',
-	speaker: '智能音箱', printer: '打印机', console: '游戏主机',
-	nas: 'NAS 存储', iot: '智能设备', router: '路由器 / AP'
-};
-
-var hostIconCache = {};
-var ouiLoader = null;
 
 function loadOui() {
 	if (ouiLoader)

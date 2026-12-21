@@ -85,6 +85,9 @@
 				],
 				"/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq": [
 					"read"
+				],
+				"/proc/cpuinfo": [
+					"read"
 				]
 			},
 			"uci": [
