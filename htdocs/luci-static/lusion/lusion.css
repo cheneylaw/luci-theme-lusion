@@ -942,19 +942,18 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 	top: 6px;
 	bottom: 30px;
 	left: 0;
-	width: 62px;
+	width: 28px;
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
-	align-items: flex-end;
-	padding-right: 8px;
+	align-items: flex-start;
 	color: var(--ls-text-3);
 	font-size: 11px;
 	line-height: 1.2;
 	pointer-events: none;
 }
 .ls-axis-y span { white-space: nowrap; }
-.ls-chart-plot { margin-left: 66px; position: relative; }
+.ls-chart-plot { margin-left: 32px; position: relative; }
 .ls-legend { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--ls-text-2); }
 .ls-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
 .ls-legend .lg-down { background: var(--ls-amber); }
@@ -1934,8 +1933,8 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-card-head { padding: 12px 13px 4px; min-height: 44px; }
 	.ls-card-body { padding: 4px 13px 13px; }
 	.ls-chart svg { height: 168px; }
-	.ls-chart-plot { margin-left: 56px; }
-	.ls-chart .ls-axis-y { width: 52px; padding-right: 6px; font-size: 10px; }
+	.ls-chart-plot { margin-left: 28px; }
+	.ls-chart .ls-axis-y { width: 24px; font-size: 10px; }
 	.ls-pon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 	.ls-metric { padding: 8px 9px; border-radius: 11px; }
 	.ls-metric .v { font-size: 13.5px; }
