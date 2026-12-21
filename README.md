@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.1.5**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.1.6**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -91,13 +91,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.1.5-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.1.6-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.5-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.6-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.1.5.tar.gz -C /
+tar -xzf lusion-files-v0.1.6.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -225,14 +225,14 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 发布新版本流程：
 
-1. 修改 `root/usr/share/lusion/version` 与 `Makefile` 中的 `PKG_VERSION`（按里程碑设定版本号，例如 `0.1.5`）；
+1. 修改 `root/usr/share/lusion/version` 与 `Makefile` 中的 `PKG_VERSION`（按里程碑设定版本号，例如 `0.1.6`）；
 2. 打 tag 并推送，GitHub Actions（如有）或本地 `./scripts/build-ipk.py` 生成产物后上传到 Release（需上传带版本号的 `.ipk` / `.apk` / `lusion-files-*.tar.gz`，以及对应的 `*_latest_*` 文件名和 `SHA256SUMS`）。
 
 ---
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.5**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.6**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -298,6 +298,12 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
 
+### v0.1.6
+- 新增：首页「网络路径」拓扑卡片（WAN → 路由 → 终端/设备节点，展示连接类型与在线终端数）
+- 新增：首页「NAT 类型」探测（STUN，按 WAN 地址缓存）与基于 `lusion-temp` 的 SoC 温度采集
+- 优化：卡片折叠后不再占位，宽屏下页面解除 1560px 最大宽度限制
+- 修复：部分机型温度读取失败；兼容无线站点返回不同字段结构
+
 ### v0.1.5
 - 修复：Lumen 页面（动态域名、证书、反向代理、端口转发等）移动端表格不再撑宽页面，自动转为卡片式布局
 - 修复：主页切换其他主题后跳转到系统概览，不再残留 Lusion 首页结构导致图标/样式错乱
@@ -329,9 +335,9 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.1.5）
+## 📝 当前版本说明（v0.1.6）
 
-- 首页流量图 15 分钟窗口为实时采样曲线，今日 / 7 天范围使用浏览器本地按分钟累计的历史采样；暂未包含 NAT 类型探测；
+- 首页流量图 15 分钟窗口为实时采样曲线，今日 / 7 天范围使用浏览器本地按分钟累计的历史采样；NAT 类型仅在 WAN 在线时通过 STUN 异步探测，无 WAN 时显示 `--`；
 - 已在 OpenWrt 23.05+ / ImmortalWrt 24.10 的 ucode LuCI 架构下编写，尚未覆盖 18.06 / 19.07（Lua LuCI）；
 - 需要 `luci-base`（提供 ucode 模板引擎与 LuCI JS 运行时）；
 - 首次切换主题后请**强制刷新**浏览器缓存并重新登录，否则可能看到旧样式或旧菜单。
