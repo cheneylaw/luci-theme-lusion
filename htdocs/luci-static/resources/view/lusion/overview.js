@@ -291,16 +291,24 @@ function parseWifi(status) {
 		var r = status[key];
 		if (!r || typeof r !== 'object' || !r.config) return;
 		var ifaces = Array.isArray(r.interfaces) ? r.interfaces : [];
-		var ssids = [];
+		var ssids = [], nodes = [];
 		var stations = 0;
 		ifaces.forEach(function (it) {
 			if (!it) return;
 			var cfg = it.config || {};
 			var ssid = cfg.ssid != null ? String(cfg.ssid) : '';
 			if (ssid && ssids.indexOf(ssid) < 0) ssids.push(ssid);
-			if (cfg.disabled !== true && r.up === true) {
-				if (Array.isArray(it.stations)) stations += it.stations.length;
-				else if (Array.isArray(it.assoclist)) stations += it.assoclist.length;
+			var stList = Array.isArray(it.stations) ? it.stations :
+				(Array.isArray(it.assoclist) ? it.assoclist :
+				(it.assoclist && typeof it.assoclist === 'object' ? Object.keys(it.assoclist) : []));
+			var active = cfg.disabled !== true && r.up === true;
+			if (active) {
+				stations += stList.length;
+				if (cfg.mode !== 'sta' && cfg.mode !== 'mesh') {
+					var node = { ssid: ssid || '隐藏网络', ifname: it.ifname || '', stations: stList.length };
+					if (!nodes.some(function (x) { return x.ssid === node.ssid && x.ifname === node.ifname; }))
+						nodes.push(node);
+				}
 			}
 		});
 		out.push({
@@ -310,7 +318,8 @@ function parseWifi(status) {
 			ssid: ssids.length ? ssids.join(' / ') : '未配置 SSID',
 			channel: r.config.channel != null && String(r.config.channel) !== '' ? String(r.config.channel) : '--',
 			htmode: r.config.htmode ? String(r.config.htmode) : '',
-			stations: stations
+			stations: stations,
+			nodes: nodes
 		});
 	});
 	out.sort(function (a, b) {
@@ -562,6 +571,7 @@ var state = {
 	natBusy: false,
 	natTimer: null,
 	clientPorts: {},
+	wiredHosts: [],
 	clientTraffic: {},
 	collapsed: (function () {
 		try {
@@ -694,14 +704,18 @@ function collect() {
 		} else {
 			d.clientTraffic = state.clientTraffic || {};
 		}
-		var ports = {};
+		var ports = {}, wiredHosts = [];
 		if (r[13] && Array.isArray(r[13].hosts)) {
 			r[13].hosts.forEach(function (h) {
-				if (h && h.mac && h.port) ports[String(h.mac).toUpperCase()] = h.port;
+				if (!h || !h.mac || !h.port) return;
+				ports[String(h.mac).toUpperCase()] = h.port;
+				wiredHosts.push(h);
 			});
 			state.clientPorts = ports;
+			state.wiredHosts = wiredHosts;
 		}
 		d.clientPorts = state.clientPorts || {};
+		d.wiredHosts = state.wiredHosts || [];
 
 		var cpu = parseCpu(r[5]);
 		if (cpu && state.prevCpu) {
@@ -1709,6 +1723,376 @@ function seedHtmlCache(root, id, html) {
 	if (el) el._lsHtml = html;
 }
 
+/* ---------- network path ---------- */
+
+function normMac(m) {
+	return String(m || '').toUpperCase();
+}
+
+function ifaceGateway(i) {
+	if (!i) return '';
+	if (Array.isArray(i.route)) {
+		var def = i.route.filter(function (r) { return r && r.target === '0.0.0.0' && r.mask === 0; })[0];
+		if (def && def.nexthop) return def.nexthop;
+	}
+	return (i['ipv4-address'] && i['ipv4-address'][0] && i['ipv4-address'][0].gateway) || '';
+}
+
+function lanIface(d) {
+	var list = (d && d.ifaces) || [];
+	var lan = list.filter(function (i) { return i && i.interface === 'lan'; })[0];
+	if (lan) return lan;
+	if (d && !d.isWan && d.main) return d.main;
+	return null;
+}
+
+function lanIpOf(d) {
+	return firstAddr(lanIface(d), 'ipv4-address');
+}
+
+/* internet lines: the main one first, then other default-route / wanN lines */
+function pathUplinks(d) {
+	var out = [];
+	if (!d || !d.main) return out;
+	var m = d.main;
+	out.push({
+		main: true,
+		iface: m.interface || '',
+		proto: m.proto || '',
+		dev: m.l3_device || m.device || '',
+		ip: firstAddr(m, 'ipv4-address'),
+		gw: ifaceGateway(m),
+		rx: d.rx,
+		tx: d.tx
+	});
+	if (!d.isWan) return out;
+	(d.ifaces || []).forEach(function (i) {
+		if (!i || i === m || !i.up) return;
+		if (i.interface === 'lan' || i.interface === 'loopback' || /^wan6/i.test(i.interface || '')) return;
+		if (!(i.defaultroute || /^wan\d+$/i.test(i.interface || ''))) return;
+		var proto = String(i.proto || '').toLowerCase();
+		if (proto === 'dhcpv6') return;
+		if (out.some(function (o) { return o.iface === i.interface; })) return;
+		var dev = i.l3_device || i.device || '';
+		if (out.some(function (o) { return o.dev && o.dev === dev; })) return;
+		var ip = firstAddr(i, 'ipv4-address');
+		if (!ip) return;
+		var pr = (d.portRates && d.portRates[dev]) || null;
+		out.push({
+			main: false,
+			iface: i.interface || '',
+			proto: i.proto || '',
+			dev: dev,
+			ip: ip,
+			gw: ifaceGateway(i),
+			rx: pr ? pr.rx : null,
+			tx: pr ? pr.tx : null
+		});
+	});
+	return out.slice(0, 3);
+}
+
+/* LAN/IPTV networks that are up (not internet lines) */
+function pathNetworks(d) {
+	var out = [], seen = {};
+	if (!d) return out;
+	(d.ifaces || []).forEach(function (i) {
+		if (!i || !i.up || !i.interface || i.interface === 'loopback') return;
+		if (i === d.main && d.isWan) return;
+		if (/^wan/i.test(i.interface)) return;
+		var proto = String(i.proto || '').toLowerCase();
+		if (proto === 'pppoe' || proto === 'dhcpv6') return;
+		if (i.defaultroute && i.interface !== 'lan') return;
+		var dev = i.l3_device || i.device || '';
+		var ipa = Array.isArray(i['ipv4-address']) && i['ipv4-address'][0] ? i['ipv4-address'][0] : null;
+		var ip = ipa && ipa.address ? String(ipa.address) : '';
+		if (!ip && !/^(static|none|dhcp)$/.test(proto)) return;
+		var key = i.interface || dev;
+		if (!key || seen[key]) return;
+		seen[key] = 1;
+		var label = /iptv/i.test(key) ? 'IPTV' : (key === 'lan' ? 'LAN' : String(key).toUpperCase());
+		var members = [];
+		var dv = dev && d.devices ? d.devices[dev] : null;
+		if (dv && Array.isArray(dv['bridge-members'])) members = dv['bridge-members'].slice();
+		out.push({
+			iface: String(key), label: label, proto: proto, dev: dev, ip: ip,
+			mask: ipa && ipa.mask != null ? String(ipa.mask) : '', members: members
+		});
+	});
+	return out.slice(0, 4);
+}
+
+/* wired ports on the LAN bridge, with DHCP hosts when available, else FDB hosts */
+function pathWiredInfo(d) {
+	var groups = {}, leaseMacs = {}, wiredPort = {};
+	(d.wiredHosts || []).forEach(function (h) {
+		var mac = normMac(h && h.mac), port = h && h.port ? String(h.port) : '';
+		if (mac && port && !wiredPort[mac]) wiredPort[mac] = port;
+	});
+	(d.leases || []).forEach(function (l) {
+		var mac = normMac(l.macaddr || l.mac);
+		var port = (d.clientPorts && d.clientPorts[mac]) || wiredPort[mac] || '';
+		if (!mac || !port) return;
+		var g = groups[port] || (groups[port] = { leases: [], extra: [] });
+		g.leases.push({ name: l.hostname || '未知设备', ip: l.ipaddr || l.ip || '', mac: mac });
+		leaseMacs[mac] = 1;
+	});
+	(d.wiredHosts || []).forEach(function (h) {
+		var mac = normMac(h && h.mac), port = h && h.port ? String(h.port) : '';
+		if (!mac || !port || leaseMacs[mac]) return;
+		var g = groups[port] || (groups[port] = { leases: [], extra: [] });
+		if (g.extra.some(function (x) { return x.mac === mac; })) return;
+		g.extra.push({ name: '设备 ' + mac.slice(-5).replace(/:/g, ''), ip: '', mac: mac });
+	});
+	var lanMembers = {}, hasMembers = false;
+	pathNetworks(d).forEach(function (n) {
+		if (n.label === 'LAN' || n.dev === 'br-lan') {
+			n.members.forEach(function (m) { lanMembers[m] = 1; hasMembers = true; });
+		}
+	});
+	var out = [];
+	Object.keys(groups).forEach(function (port) {
+		if (hasMembers && !lanMembers[port]) return;
+		if (/^(ppp|pppoe|pon|wg|tun|tap|br-|eth\.)/i.test(port)) return;
+		var g = groups[port];
+		var list = g.leases.length ? g.leases : g.extra;
+		list.sort(function (a, b) { return a.mac.localeCompare(b.mac); });
+		if (!list.length) return;
+		out.push({ port: port, leases: g.leases, list: list, total: list.length });
+	});
+	out.sort(function (a, b) { return a.port.localeCompare(b.port, undefined, { numeric: true }); });
+	if (out.length > 8) out = out.slice(0, 8);
+	if (!out.length && hasMembers) {
+		Object.keys(lanMembers).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); }).forEach(function (port) {
+			if (out.length >= 8 || !/^(lan|eth|usb)/i.test(port) || !portIsUp(port, d)) return;
+			out.push({ port: port, leases: [], list: [], total: 0 });
+		});
+	}
+	return out;
+}
+
+function pathPortRate(d, p) {
+	var pr = d && d.portRates && p ? d.portRates[p.port] : null;
+	if (pr && pr.rx != null) return pr;
+	var rx = 0, tx = 0, have = false;
+	((p && p.leases) || []).forEach(function (l) {
+		var t = trafficForMac(l.mac, d);
+		if (t) {
+			have = true;
+			rx += Number(t.download_bytes_per_sec) || 0;
+			tx += Number(t.upload_bytes_per_sec) || 0;
+		}
+	});
+	return have ? { rx: rx, tx: tx } : null;
+}
+
+function pathWiredRates(d, ports) {
+	var rx = 0, tx = 0, have = false;
+	(ports || []).forEach(function (p) {
+		var r = pathPortRate(d, p);
+		if (r && r.rx != null) { have = true; rx += r.rx || 0; tx += r.tx || 0; }
+	});
+	return have ? { rx: rx, tx: tx } : null;
+}
+
+function pathRatesMap(d) {
+	var vals = {};
+	function put(rxKey, txKey, r) {
+		var rx = fmtRate(r ? r.rx : null), tx = fmtRate(r ? r.tx : null);
+		vals[rxKey] = '↓ ' + rx.v + (rx.u ? ' ' + rx.u : '');
+		vals[txKey] = '↑ ' + tx.v + (tx.u ? ' ' + tx.u : '');
+	}
+	var ups = pathUplinks(d);
+	put('link-rx', 'link-tx', { rx: d.rx, tx: d.tx });
+	ups.slice(1).forEach(function (u, i) { put('extra-rx-' + i, 'extra-tx-' + i, { rx: u.rx, tx: u.tx }); });
+	pathNetworks(d).forEach(function (n, i) { put('net-rx-' + i, 'net-tx-' + i, (d.portRates && d.portRates[n.dev]) || null); });
+	var ports = pathWiredInfo(d);
+	ports.forEach(function (p) { put('port-rx-' + p.port, 'port-tx-' + p.port, pathPortRate(d, p)); });
+	put('wired-rx', 'wired-tx', pathWiredRates(d, ports));
+	vals['uptime'] = '运行 ' + fmtUptime(d.info && d.info.uptime);
+	return vals;
+}
+
+function pathNodeHtml(o) {
+	return '<div class="ls-path-node' + (o.cls ? ' ' + o.cls : '') + '">' +
+		(o.icon ? '<span class="ls-path-ico">' + o.icon + '</span>' : '') +
+		'<div class="ls-path-info">' +
+			(o.kicker ? '<span class="ls-path-kicker">' + esc(o.kicker) + '</span>' : '') +
+			'<strong class="ls-path-title">' + esc(o.title) + '</strong>' +
+			(o.sub ? '<span class="ls-path-sub" title="' + esc(o.sub) + '">' + esc(o.sub) + '</span>' : '') +
+			(o.meta ? '<span class="ls-path-meta">' + o.meta + '</span>' : '') +
+		'</div></div>';
+}
+
+function pathWiredBranchHtml(ports, d) {
+	var totalHosts = 0;
+	ports.forEach(function (p) { totalHosts += p.total || 0; });
+	var head = pathNodeHtml({
+		cls: 'ls-path-branch-head', icon: ICON.ports, kicker: '有线',
+		title: '有线端口', sub: ports.length + ' 个端口 · ' + totalHosts + ' 台设备',
+		meta: '<span class="ls-path-rates small"><span class="ls-path-rate down" data-pv="wired-rx">↓ --</span><span class="ls-path-rate up" data-pv="wired-tx">↑ --</span></span>'
+	});
+	var kids = ports.map(function (p) {
+		var di = d.devices && d.devices[p.port];
+		var link = di ? parseLinkSpeed(di.speed) : null;
+		var speed = link ? shortLinkSpeed(link.speed) : '';
+		var subParts = [speed, (p.total || 0) + ' 台'];
+		var tip = portLabel(p.port) + ' · ' + p.total + ' 台' +
+			(p.list.length ? '\n' + p.list.slice(0, 12).map(function (h) { return h.name + (h.ip ? ' · ' + h.ip : ''); }).join('\n') : '');
+		var dots = p.list.slice(0, 8).map(function (h) {
+			return '<span class="ls-path-dot" title="' + esc(h.name + (h.ip ? ' · ' + h.ip : '')) + '"></span>';
+		}).join('');
+		return '<div class="ls-path-child ls-path-port" title="' + esc(tip) + '">' +
+			'<span class="ls-path-ico sm">' + portIcon(p.port) + '</span>' +
+			'<div class="ls-path-info">' +
+				'<div class="ls-path-row"><strong class="ls-path-title">' + esc(portLabel(p.port)) + '</strong><span class="ls-path-sub">' + esc(subParts.filter(Boolean).join(' · ')) + '</span></div>' +
+				'<div class="ls-path-rates small"><span class="ls-path-rate down" data-pv="port-rx-' + esc(p.port) + '">↓ --</span><span class="ls-path-rate up" data-pv="port-tx-' + esc(p.port) + '">↑ --</span></div>' +
+				(dots ? '<span class="ls-path-dots">' + dots + '</span>' : '') +
+			'</div></div>';
+	}).join('');
+	return '<div class="ls-path-branch">' + head + '<div class="ls-path-children">' + kids + '</div></div>';
+}
+
+function pathHtml(d) {
+	var ups = pathUplinks(d);
+	var m = ups[0] || {};
+	var gw = ifaceGateway(d.main) || '';
+	var lanIp = lanIpOf(d);
+	var board = d.board || {};
+	var title = board.hostname || board.model || 'OpenWrt';
+	var proto = m.proto ? String(m.proto).toUpperCase() : (m.iface ? String(m.iface).toUpperCase() : 'WAN');
+	var gwTitle, gwKicker, gwSub;
+	var dns0 = d.main && Array.isArray(d.main['dns-server']) && d.main['dns-server'][0] ? String(d.main['dns-server'][0]) : '';
+	if (d.isWan) {
+		gwKicker = '互联网 · ' + proto;
+		gwTitle = m.ip || gw || '--';
+		gwSub = '网关 ' + (gw || '--') + (dns0 ? ' · DNS ' + dns0 : '');
+	} else {
+		gwKicker = '上游网关';
+		gwTitle = gw || '--';
+		gwSub = (m.iface || 'LAN') + ' 上行' + (m.ip ? ' · ' + m.ip : '');
+	}
+	var extraHtml = '';
+	if (ups.length > 1) {
+		extraHtml = '<div class="ls-path-extra"><span class="ls-path-extra-title">其他线路</span>' + ups.slice(1).map(function (u, i) {
+			return '<div class="ls-path-extra-line">' +
+				'<div class="ls-path-extra-head"><span class="k">' + esc(String(u.iface || 'WAN').toUpperCase()) + '</span><span class="ip mono">' + esc(u.ip || '--') + '</span></div>' +
+				'<div class="ls-path-rates small"><span class="ls-path-rate down" data-pv="extra-rx-' + i + '">↓ --</span><span class="ls-path-rate up" data-pv="extra-tx-' + i + '">↑ --</span></div>' +
+				'</div>';
+		}).join('') + '</div>';
+	}
+	var gwCol = '<div class="ls-path-gws">' +
+		pathNodeHtml({ cls: 'ls-path-gw', icon: ICON.globe, kicker: gwKicker, title: gwTitle, sub: gwSub }) +
+		extraHtml + '</div>';
+	var linkDev = m.dev || m.iface || '--';
+	var ldev = (d.main && d.main.device) || m.dev;
+	var ls = d.devices && d.devices[ldev] ? parseLinkSpeed(d.devices[ldev].speed) : null;
+	var linkMeta = [linkDev, proto, ls ? shortLinkSpeed(ls.speed) : ''].filter(Boolean).join(' · ');
+	var linkHtml = '<div class="ls-path-link">' +
+		'<div class="ls-path-rates"><span class="ls-path-rate down" data-pv="link-rx">↓ --</span><span class="ls-path-rate up" data-pv="link-tx">↑ --</span></div>' +
+		'<div class="ls-path-wire"><i></i></div>' +
+		'<div class="ls-path-link-meta" title="' + esc(linkMeta) + '">' + esc(linkMeta) + '</div>' +
+		'</div>';
+	var routerNode = pathNodeHtml({
+		cls: 'ls-path-router', icon: ICON.router, kicker: '本机', title: title,
+		sub: (lanIp || window.location.hostname || '--'),
+		meta: '<span data-pv="uptime">运行 --</span>'
+	});
+	var branches = '';
+	var hasWifi = !!(d.wifi && d.wifi.length);
+	var ports = pathWiredInfo(d);
+	if (hasWifi) {
+		d.wifi.forEach(function (w) {
+			var nodes = (Array.isArray(w.nodes) && w.nodes.length) ? w.nodes : [{ ssid: w.ssid || '隐藏网络', stations: w.stations || 0 }];
+			var head = pathNodeHtml({
+				cls: 'ls-path-branch-head', icon: ICON.wifi, kicker: w.band || 'WiFi',
+				title: w.up === false ? '无线未开启' : ('信道 ' + (w.channel || '--') + (w.htmode ? ' · ' + w.htmode : '')),
+				sub: w.band || 'WiFi'
+			});
+			var kids = nodes.map(function (n) {
+				return '<div class="ls-path-child">' +
+					'<div class="ls-path-info"><strong class="ls-path-title">' + esc(n.ssid || '隐藏网络') + '</strong>' +
+					'<span class="ls-path-sub">' + (Number(n.stations) > 0 ? esc(String(n.stations)) + ' 台' : '无客户端') + '</span></div>' +
+					'<span class="ls-path-kind">' + ICON.wifi + '</span></div>';
+			}).join('');
+			branches += '<div class="ls-path-branch">' + head + '<div class="ls-path-children">' + kids + '</div></div>';
+		});
+		if (ports.length) branches += pathWiredBranchHtml(ports, d);
+	} else {
+		var nets = pathNetworks(d);
+		var lanTotal = 0;
+		ports.forEach(function (p) { lanTotal += p.total || 0; });
+		nets.forEach(function (n, i) {
+			var sub = (n.dev || '--') + (n.ip ? ' · ' + n.ip + (n.mask ? '/' + n.mask : '') : '');
+			var titleTxt = n.label;
+			var meta = '';
+			if (n.label === 'LAN') {
+				titleTxt += ' · ' + lanTotal + ' 台';
+				meta = '<span class="ls-path-rates small"><span class="ls-path-rate down" data-pv="net-rx-' + i + '">↓ --</span><span class="ls-path-rate up" data-pv="net-tx-' + i + '">↑ --</span></span>';
+			}
+			branches += '<div class="ls-path-branch ls-path-solo">' + pathNodeHtml({
+				cls: 'ls-path-branch-head', icon: n.label === 'IPTV' ? ICON.ports : ICON.lan,
+				kicker: n.label === 'IPTV' ? '二层桥接' : (n.proto || '接口').toUpperCase(), title: titleTxt, sub: sub, meta: meta
+			}) + '</div>';
+		});
+		if (ports.length) branches += pathWiredBranchHtml(ports, d);
+	}
+	if (!branches) branches = '<div class="ls-path-empty">未发现可展示的网络接口</div>';
+	return '<div class="ls-path">' + gwCol + linkHtml + routerNode + '<div class="ls-path-branches">' + branches + '</div></div>';
+}
+
+function pathKey(d) {
+	var parts = [];
+	var ups = pathUplinks(d);
+	var board = d.board || {};
+	parts.push(d.isWan ? 'w' : 'l', board.hostname || '', board.model || '', lanIpOf(d), wanGateway(d));
+	ups.forEach(function (u) { parts.push('u:' + [u.iface, u.proto, u.ip, u.gw, u.dev].join('|')); });
+	parts.push('dns:' + ((d.main && Array.isArray(d.main['dns-server']) && d.main['dns-server'][0]) || ''));
+	if (d.wifi && d.wifi.length) {
+		d.wifi.forEach(function (w) {
+			var nodes = (Array.isArray(w.nodes) && w.nodes.length) ? w.nodes : [{ ssid: w.ssid, stations: w.stations }];
+			parts.push('r:' + [w.id, w.band, w.channel, w.htmode, w.up ? 1 : 0, w.ssid].join('|'));
+			nodes.forEach(function (n) { parts.push('s:' + n.ssid + '|' + n.stations + '|' + (n.ifname || '')); });
+		});
+	} else {
+		pathNetworks(d).forEach(function (n) {
+			parts.push('n:' + [n.iface, n.label, n.proto, n.dev, n.ip, n.mask, (n.members || []).join(',')].join('|'));
+		});
+	}
+	var ports = pathWiredInfo(d);
+	ports.forEach(function (p) {
+		var di = d.devices && d.devices[p.port];
+		parts.push('p:' + [p.port, portIsUp(p.port, d) ? 1 : 0, (di && di.speed) || '',
+			p.list.map(function (h) { return h.mac + ':' + h.name + ':' + h.ip; }).join(',')].join('|'));
+	});
+	if (ports.length) parts.push('wired');
+	return parts.join('\n');
+}
+
+function paintPathValues(root, d) {
+	if (!root) return;
+	var vals = pathRatesMap(d);
+	root.querySelectorAll('[data-pv]').forEach(function (el) {
+		var k = el.getAttribute('data-pv');
+		if (!(k in vals)) return;
+		if (el._lsVal !== vals[k]) {
+			el.textContent = vals[k];
+			el._lsVal = vals[k];
+		}
+	});
+}
+
+function updatePath(root, d) {
+	var el = root && root.querySelector ? root.querySelector('#ls-path-body') : root;
+	if (!el) return;
+	var key = pathKey(d);
+	if (el._pathKey !== key) {
+		el.innerHTML = pathHtml(d);
+		el._pathKey = key;
+	}
+	paintPathValues(el, d);
+}
+
 /* ---------- view ---------- */
 
 return view.extend({
@@ -1739,9 +2123,17 @@ return view.extend({
 		var ponHtml = hasPon ? ponBody(d.pon, !!(hasPon && hasWifi)) : '';
 		var wifiListHtml = hasWifi ? wifiListBody(wifi) : '';
 		var portsHtml = portList(d);
+		var pathHtmlStr = pathHtml(d);
 		root.innerHTML =
 			heroMarkup +
 			kpiHtml(d) +
+			'<section class="ls-card ls-col-12' + cardOpen('path') + '" data-card="path">' +
+				'<div class="ls-card-head">' +
+					'<div class="ls-card-title"><span class="ls-ico">' + ICON.pulse + '</span>网络路径</div>' +
+					'<div class="ls-card-tools"><span class="ls-path-hint">网关 → 本机 → 下游设备</span>' + cardToggle('path') + '</div>' +
+				'</div>' +
+				'<div class="ls-card-body" id="ls-path-body">' + pathHtmlStr + '</div>' +
+			'</section>' +
 			'<div class="ls-grid">' +
 				'<section class="ls-card ls-col-8' + cardOpen('traffic') + '" data-card="traffic">' +
 					'<div class="ls-card-head">' +
@@ -1799,6 +2191,11 @@ return view.extend({
 		seedHtmlCache(root, 'ls-clients-body', clientsHtml);
 		seedHtmlCache(root, 'ls-wan-body', wanHtml);
 		seedHtmlCache(root, 'ls-ports-body', portsHtml);
+		var pathEl = root.querySelector('#ls-path-body');
+		if (pathEl) {
+			pathEl._pathKey = pathKey(d);
+			paintPathValues(pathEl, d);
+		}
 		if (hasPon) seedHtmlCache(root, 'ls-pon-card', ponHtml);
 		if (hasWifi) seedHtmlCache(root, 'ls-wifi-body', wifiListHtml);
 
@@ -1919,6 +2316,7 @@ return view.extend({
 				el.innerHTML = '<i class="ls-dot"></i>' + esc(next.main && next.main.proto ? String(next.main.proto).toUpperCase() : '--');
 			}
 			state.d = next;
+			updatePath(root, next);
 			if ((el = $('ls-ports-body')) && setHtmlCached(el, portList(next))) refreshPortTip();
 
 			var ponCard = $('ls-pon-card');
