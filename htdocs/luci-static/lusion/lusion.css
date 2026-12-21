@@ -744,7 +744,8 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	max-width: 1560px;
+	width: 100%;
+	max-width: none;
 }
 
 /* Hero banner */
@@ -1267,7 +1268,7 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
  * 5. Native LuCI widget overrides (base.css builds the structure)
  * ============================================================ */
 
-body.ls-body #maincontent { max-width: 1560px; }
+body.ls-body #maincontent { width: 100%; max-width: none; }
 
 body.ls-body .cbi-map,
 body.ls-body .cbi-section {

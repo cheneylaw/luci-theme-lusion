@@ -560,6 +560,7 @@ var state = {
 	latencyBusy: false,
 	nat: null,
 	natBusy: false,
+	natTimer: null,
 	clientPorts: {},
 	clientTraffic: {},
 	collapsed: (function () {
@@ -785,7 +786,6 @@ function collect() {
 		if (d.rx != null)
 			recordHistory(now, d.rx, d.tx);
 		maybeRefreshLatency(d);
-		maybeRefreshNat(d);
 
 		return d;
 	});
@@ -1203,9 +1203,9 @@ function refreshLatencyDom() {
 
 function maybeRefreshLatency(d) {
 	var gw = wanGateway(d);
-	if (!gw) return;
+	if (!gw) { queueNatProbe(d); return; }
 	var now = Date.now();
-	if (state.latency && state.latency.gw === gw && now - state.latency.t < 12000) return;
+	if (state.latency && state.latency.gw === gw && now - state.latency.t < 12000) { queueNatProbe(d); return; }
 	if (state.latencyBusy) return;
 	state.latencyBusy = true;
 	fs.exec('/usr/libexec/lusion-latency', [ gw ]).then(function (res) {
@@ -1217,6 +1217,9 @@ function maybeRefreshLatency(d) {
 	}).then(function () {
 		state.latencyBusy = false;
 		refreshLatencyDom();
+		/* Run NAT probe after the gateway ping finishes, so the two exec calls
+		 * never compete with each other during page load. */
+		queueNatProbe(state.d || d);
 	});
 }
 
@@ -1246,6 +1249,18 @@ function natHtml() {
 function refreshNatDom() {
 	var el = document.getElementById('ls-nat-val');
 	if (el) el.outerHTML = natHtml();
+}
+
+function queueNatProbe(d) {
+	var key = natKey(d);
+	if (!key) return;
+	var ttl = state.nat && state.nat.type === 'unknown' ? 30000 : 600000;
+	if (state.nat && state.nat.key === key && Date.now() - state.nat.t < ttl) return;
+	if (state.natBusy || state.natTimer) return;
+	state.natTimer = setTimeout(function () {
+		state.natTimer = null;
+		if (state.d) maybeRefreshNat(state.d);
+	}, 200);
 }
 
 function maybeRefreshNat(d) {

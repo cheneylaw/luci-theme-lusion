@@ -4,30 +4,36 @@ import * as s from 'socket';
 /*
  * Lusion NAT type probe (RFC 3489 style, ucode socket based).
  * Prints one token:
- *   fullcone | restricted | port_restricted | symmetric | cone | unknown
+ *   fullcone | restricted | cone | symmetric | unknown
  *
- * Mapping tests reuse the same local UDP socket across several independent
- * STUN servers. A changing mapped port indicates Symmetric NAT. When the
- * mapped port stays stable, RFC 3489 CHANGE-REQUEST probes distinguish Full
- * Cone (changed IP+port reply) and Restricted Cone (changed port reply);
- * otherwise a generic "cone" is reported.
+ * Uses only domestic, low-latency STUN servers:
+ *   - stun.hitv.com:3478            (~10 ms, Hunan local CDN)
+ *   - stun.chat.bilibili.com:3478   (~30 ms)
+ *   - stun.douyucdn.cn:18000        (~35 ms)
+ *   - stun.miwifi.com:3478          (~65 ms, supports RFC3489 CHANGE-REQUEST)
+ *
+ * Mapping tests reuse the same local UDP socket, so the mapped port must stay
+ * stable for cone NAT. Timeouts are short (350-450 ms) and at most 3 servers
+ * are probed; the whole probe normally finishes in ~0.15 s.
  */
 
 let servers = [
-	[ 'stun.chat.bilibili.com', 3478 ],
 	[ 'stun.hitv.com', 3478 ],
-	[ 'stun.l.google.com', 19302 ],
-	[ 'stun.cloudflare.com', 3478 ],
+	[ 'stun.chat.bilibili.com', 3478 ],
+	[ 'stun.douyucdn.cn', 18000 ],
 	[ 'stun.miwifi.com', 3478 ]
 ];
 
-let change_servers = [
-	[ 'stun.miwifi.com', 3478 ],
-	[ 'stun.voipgate.com', 3478 ],
-	[ 'stun.antisip.com', 3478 ],
-	[ 'stun.chat.bilibili.com', 3478 ],
+/* Only stun.miwifi.com returned a real changed-IP+port reply in testing. */
+let change6_servers = [
+	[ 'stun.miwifi.com', 3478 ]
+];
+
+/* hitv/douyu/miwifi answer change-port requests from another port. */
+let change2_servers = [
 	[ 'stun.hitv.com', 3478 ],
-	[ 'stun.sipgate.net', 10000 ]
+	[ 'stun.douyucdn.cn', 18000 ],
+	[ 'stun.miwifi.com', 3478 ]
 ];
 
 function u16(d, i) {
@@ -136,11 +142,10 @@ function probe(sock, host, port, change, timeout, maxaddr) {
 	return null;
 }
 
-function change_test(sock, change) {
-	for (let srv in change_servers) {
-		let attempts = (srv[0] == 'stun.miwifi.com') ? 3 : 1;
+function change_test(sock, list, change, timeout, maxaddr, attempts) {
+	for (let srv in list) {
 		for (let attempt = 0; attempt < attempts; attempt++) {
-			let r = probe(sock, srv[0], srv[1], change, 1200, 2);
+			let r = probe(sock, srv[0], srv[1], change, timeout, maxaddr);
 			if (r && r.changed)
 				return true;
 		}
@@ -158,7 +163,7 @@ let seen = [];
 let targets = [];
 
 for (let srv in servers) {
-	let r = probe(sock, srv[0], srv[1], null, 1400, 2);
+	let r = probe(sock, srv[0], srv[1], null, 400, 1);
 	if (!r)
 		continue;
 
@@ -203,14 +208,14 @@ if (max_same < 2) {
 	exit(0);
 }
 
-let fullcone = change_test(sock, 6);
+let fullcone = change_test(sock, change6_servers, 6, 450, 2, 2);
 let restricted = false;
 
 if (!fullcone) {
-	restricted = change_test(sock, 2);
-	/* retry the stricter change-IP+port probe once before reporting restricted */
+	restricted = change_test(sock, change2_servers, 2, 350, 1, 1);
+	/* one quick retry of the stricter change-IP+port probe on change-port success */
 	if (restricted)
-		fullcone = change_test(sock, 6);
+		fullcone = change_test(sock, change6_servers, 6, 450, 2, 1);
 }
 
 sock.close();
