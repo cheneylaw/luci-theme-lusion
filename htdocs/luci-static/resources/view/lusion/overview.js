@@ -4,6 +4,7 @@
 'require rpc';
 'require fs';
 'require uci';
+'require validation';
 
 /*
  * Lusion — dashboard view (admin/lusion/overview)
@@ -17,6 +18,7 @@ var callInfo = rpc.declare({ object: 'system', method: 'info', expect: { '': {} 
 var callIfaces = rpc.declare({ object: 'network.interface', method: 'dump', expect: { 'interface': [] } });
 var callDevices = rpc.declare({ object: 'network.device', method: 'status', expect: { '': {} } });
 var callLeases = rpc.declare({ object: 'luci-rpc', method: 'getDHCPLeases', expect: { '': {} } });
+var callHostHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
 var callTraffic = rpc.declare({ object: 'luci.client-traffic', method: 'snapshot', expect: { '': {} } });
 var callTrafficSummary = rpc.declare({ object: 'luci.client-traffic', method: 'summary', expect: { '': {} } });
 var callWired = rpc.declare({ object: 'luci.vantage', method: 'wired', expect: { '': {} } });
@@ -291,9 +293,11 @@ function parseWifi(status) {
 		if (!r || typeof r !== 'object' || !r.config) return;
 		var ifaces = Array.isArray(r.interfaces) ? r.interfaces : [];
 		var ssids = [];
+		var ifnames = [];
 		var stations = 0;
 		ifaces.forEach(function (it) {
 			if (!it) return;
+			if (it.ifname && ifnames.indexOf(it.ifname) < 0) ifnames.push(it.ifname);
 			var cfg = it.config || {};
 			var ssid = cfg.ssid != null ? String(cfg.ssid) : '';
 			if (ssid && ssids.indexOf(ssid) < 0) ssids.push(ssid);
@@ -304,6 +308,7 @@ function parseWifi(status) {
 		});
 		out.push({
 			id: key,
+			ifnames: ifnames,
 			band: wifiBandLabel(r),
 			up: r.up === true && r.config.disabled !== true,
 			ssid: ssids.length ? ssids.join(' / ') : '未配置 SSID',
@@ -656,7 +661,11 @@ function collect() {
 		fs.exec('/usr/libexec/lusion-wifi-temp').catch(function () { return null; }),
 		callTrafficSummary().catch(function () { return null; }),
 		readStaticText('/proc/cpuinfo', 'cpuinfo'),
-		readStaticExec('/usr/libexec/lusion-soc', 'soc')
+		readStaticExec('/usr/libexec/lusion-soc', 'soc'),
+		callHostHints().catch(function () { return null; }),
+		readText('/tmp/luci-client-history.json'),
+		fs.exec('/usr/libexec/luci-arp').catch(function () { return null; }),
+		fs.exec('/usr/libexec/lusion-clients').catch(function () { return null; })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -695,6 +704,26 @@ function collect() {
 			state.clientPorts = ports;
 		}
 		d.clientPorts = state.clientPorts || {};
+		d.leases6 = ((r[4] && r[4].dhcp6_leases) || []).filter(Boolean);
+		d.hostHints = (r[21] && r[21].hosts) ? r[21].hosts : (r[21] || {});
+		d.clientHistory = parseJsonText(r[22]) || {};
+		d.arpClients = parseArpClients(r[23]);
+		d.arpAvailable = !!(r[23] && r[23].code === 0);
+		d.netMap = parseClientNetMap(r[24]);
+		if (d.netMap && d.netMap.stations && Array.isArray(d.wifi)) {
+			var wifiCounts = {};
+			Object.keys(d.netMap.stations).forEach(function (mac) {
+				var ifname = d.netMap.stations[mac];
+				wifiCounts[ifname] = (wifiCounts[ifname] || 0) + 1;
+			});
+			d.wifi.forEach(function (w) {
+				if (!w || !Array.isArray(w.ifnames)) return;
+				var n = 0;
+				w.ifnames.forEach(function (ifname) { n += wifiCounts[ifname] || 0; });
+				if (n > (Number(w.stations) || 0)) w.stations = n;
+			});
+		}
+		d.clients = buildClientList(d);
 
 		var cpu = parseCpu(r[5]);
 		if (cpu && state.prevCpu) {
@@ -833,7 +862,7 @@ function kpiHtml(d) {
 		'<div class="ls-kpi-val" id="ls-kpi-conn">' + (d.conn != null ? d.conn : '--') + ' <small>/ ' + (d.connMax != null ? d.connMax : '--') + '</small></div>' +
 		'<div class="ls-meter"><i id="ls-kpi-connbar" style="width:' + connPct.toFixed(1) + '%"></i></div></div>' +
 		'<div class="ls-kpi"><div class="ls-kpi-head"><span class="ls-ico">' + ICON.device + '</span>在线终端</div>' +
-		'<div class="ls-kpi-val" id="ls-kpi-leases">' + d.leases.length + ' <small>台</small></div><div class="ls-kpi-pill"><span class="ls-pill ok"><i class="ls-dot"></i>DHCP 租约</span></div></div>' +
+		'<div class="ls-kpi-val" id="ls-kpi-leases">' + clientOnlineCount(d) + ' <small>台</small></div><div class="ls-kpi-pill"><span class="ls-pill ok" id="ls-kpi-clientstat"><i class="ls-dot"></i>' + esc(clientStatText(d)) + '</span></div></div>' +
 		'</section>';
 }
 
@@ -1102,61 +1131,233 @@ function trafficForMac(mac, d) {
 	return c[k] || c[k.toLowerCase()] || null;
 }
 
-function clientConnInfo(mac, d) {
-	var port = (d.clientPorts || {})[String(mac || '').toUpperCase()] || '';
-	return {
-		txt: '有线',
-		sub: port ? String(port).toUpperCase() : '',
-		title: port ? '有线 · ' + String(port).toUpperCase() : '有线连接'
-	};
+function normalizeMac(mac) {
+	var m = String(mac || '').toUpperCase();
+	return /^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(m) && m !== '00:00:00:00:00:00' && !(parseInt(m.slice(0, 2), 16) & 1) ? m : null;
 }
 
-function clientActiveCount(d) {
-	var n = 0;
-	(d.leases || []).forEach(function (l) {
-		var t = trafficForMac(l.macaddr || l.mac || '', d);
-		if (t && ((Number(t.download_bytes_per_sec) || 0) + (Number(t.upload_bytes_per_sec) || 0) > 0 || Number(t.connections) > 0))
-			n++;
+function normalizeRateAddress(ip) {
+	ip = String(ip || '').replace(/\/\d+$/, '');
+	var v4 = validation.parseIPv4(ip);
+	if (v4) return v4.join('.');
+	var v6 = validation.parseIPv6(ip);
+	return v6 ? v6.map(function (word) { return word.toString(16); }).join(':') : null;
+}
+
+function parseJsonText(txt) {
+	if (!txt) return null;
+	try { return JSON.parse(String(txt)); } catch (e) { return null; }
+}
+
+function parseArpClients(res) {
+	var out = [];
+	if (!res || res.code !== 0 || !res.stdout) return out;
+	String(res.stdout).trim().split(/\n/).forEach(function (line) {
+		var f = line.trim().split(/\s+/);
+		if (f.length !== 6 || f[5] !== 'br-lan' || !(parseInt(f[2], 16) & 2)) return;
+		if (!validation.parseIPv4(f[0])) return;
+		var mac = normalizeMac(f[3]);
+		if (!mac) return;
+		out.push({ ipaddr: f[0], macaddr: mac, interface: f[5] });
 	});
+	return out;
+}
+
+function parseClientNetMap(res) {
+	var out = { ports: {}, stations: {} };
+	if (!res || res.code !== 0 || !res.stdout) return out;
+	var txt = String(res.stdout).trim();
+	var a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+	if (a < 0 || b <= a) return out;
+	try {
+		var obj = JSON.parse(txt.slice(a, b + 1));
+		if (obj && obj.ports && typeof obj.ports === 'object') out.ports = obj.ports;
+		if (obj && obj.stations && typeof obj.stations === 'object') out.stations = obj.stations;
+	} catch (e) {}
+	return out;
+}
+
+function stripHostDomain(name) {
+	return String(name || '').replace(/\.lan$/i, '');
+}
+
+/* Merge DHCPv4/DHCPv6 leases, ARP entries, Wi-Fi stations and client history
+ * the same way as the stock Online Hosts table (40_dhcp.js). */
+function buildClientList(d) {
+	var dhcp = Array.isArray(d.leases) ? d.leases : [];
+	var dhcp6 = Array.isArray(d.leases6) ? d.leases6 : [];
+	var arp = Array.isArray(d.arpClients) ? d.arpClients : [];
+	var stations = (d.netMap && d.netMap.stations) || {};
+	var history = d.clientHistory || {};
+	var hints = d.hostHints || {};
+	var leases = dhcp.concat(
+		arp,
+		Object.keys(stations).map(function (mac) { return { macaddr: mac, _station: true }; }),
+		(Array.isArray(history.dhcp_leases) ? history.dhcp_leases : []).map(function (l) { return Object.assign({}, l, { _historical: true }); })
+	);
+	var leases6 = dhcp6.concat(
+		(Array.isArray(history.dhcp6_leases) ? history.dhcp6_leases : []).map(function (l) { return Object.assign({}, l, { _historical: true }); })
+	);
+	var clients = new Map();
+	var owners = new Map();
+
+	function addressesOf(lease) {
+		return [lease.ipaddr].concat(L.toArray(lease.ipaddrs), [lease.ip6addr], L.toArray(lease.ip6addrs)).filter(Boolean);
+	}
+	function addOwner(ip, mac) {
+		var address = normalizeRateAddress(ip);
+		if (!address || !mac) return;
+		if (!owners.has(address)) owners.set(address, new Set());
+		owners.get(address).add(mac);
+	}
+
+	Object.keys(hints).forEach(function (mac) {
+		var h = hints[mac] || {};
+		[].concat(L.toArray(h.ipaddrs), L.toArray(h.ip6addrs), L.toArray(h.ipv4), L.toArray(h.ipv6)).forEach(function (ip) {
+			addOwner(ip, normalizeMac(mac));
+		});
+	});
+	leases.concat(leases6).forEach(function (lease) {
+		var mac = normalizeMac(lease.macaddr);
+		addressesOf(lease).forEach(function (ip) { addOwner(ip, mac); });
+	});
+
+	[[4, leases], [6, leases6]].forEach(function (pair) {
+		var family = pair[0], list = pair[1];
+		list.forEach(function (lease) {
+			var mac = normalizeMac(lease.macaddr);
+			if (!mac) {
+				var matches = new Set();
+				addressesOf(lease).forEach(function (ip) {
+					(owners.get(normalizeRateAddress(ip)) || new Set()).forEach(function (owner) { matches.add(owner); });
+				});
+				if (matches.size === 1) mac = matches.values().next().value;
+			}
+			var rawAddrs = addressesOf(lease);
+			var addrs = rawAddrs.map(normalizeRateAddress).filter(Boolean);
+			var unknown = lease.duid ? [family, String(lease.duid).toLowerCase(), String(lease.iaid || '').toLowerCase(), lease.interface || '']
+				: (addrs.length ? [family].concat(addrs) : null);
+			var key = mac || (unknown ? 'u:' + JSON.stringify(unknown) : null);
+			if (!key) return;
+			if (!clients.has(key)) {
+				clients.set(key, {
+					key: key, macaddr: mac, hostname: lease.hostname || '',
+					ipaddrs: [], ip6addrs: [], activeAddresses: [], interfaces: [],
+					leases: [], leases6: []
+				});
+			}
+			var client = clients.get(key);
+			if (!client.hostname && lease.hostname) client.hostname = lease.hostname;
+			if (lease.interface && client.interfaces.indexOf(lease.interface) < 0) client.interfaces.push(lease.interface);
+			var ips = family === 4 ? client.ipaddrs : client.ip6addrs;
+			rawAddrs.forEach(function (raw) {
+				var address = normalizeRateAddress(raw);
+				if (!address) return;
+				if (!lease._historical && client.activeAddresses.indexOf(address) < 0) client.activeAddresses.push(address);
+				var exists = ips.some(function (v) { return normalizeRateAddress(v) === address; });
+				if (!exists) ips.push(raw);
+			});
+			var records = family === 4 ? client.leases : client.leases6;
+			if (!lease._historical && !lease._station) {
+				var duplicate = records.some(function (r) {
+					return family === 4 ? r.ipaddr === lease.ipaddr
+						: String(r.duid || '').toLowerCase() === String(lease.duid || '').toLowerCase() && r.iaid === lease.iaid;
+				});
+				if (!duplicate) records.push(Object.assign({}, lease, { macaddr: mac }));
+			}
+		});
+	});
+
+	var onlineMacs = new Set(arp.map(function (c) { return c.macaddr; }));
+	var arpAvailable = d.arpAvailable === true;
+	var list = Array.from(clients.values());
+	list.forEach(function (c) {
+		var hint = c.macaddr ? hints[c.macaddr] : null;
+		c.hintName = hint && hint.name ? stripHostDomain(hint.name) : '';
+		c.hostname = c.hostname || c.hintName || c.macaddr || '未知设备';
+		c.online = !!(c.macaddr && (stations[c.macaddr] || (arpAvailable ? onlineMacs.has(c.macaddr) : c.activeAddresses.length > 0)));
+		c.traffic = c.macaddr ? trafficForMac(c.macaddr, d) : null;
+		c.total = c.traffic ? (Number(c.traffic.total_upload) || 0) + (Number(c.traffic.total_download) || 0) : 0;
+	});
+	list.sort(function (a, b) {
+		if (b.total !== a.total) return b.total - a.total;
+		if (a.online !== b.online) return a.online ? -1 : 1;
+		return String(a.hostname).localeCompare(String(b.hostname));
+	});
+	return list;
+}
+
+function pickClientIp(client) {
+	var active = client.activeAddresses || [];
+	var ips = client.ipaddrs || [];
+	var ip4 = active.concat(ips).find(function (ip) { return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(String(ip || '')); });
+	if (ip4) return ip4;
+	var ip6 = active.concat(client.ip6addrs || []).find(function (ip) { return String(ip || '').indexOf(':') >= 0; });
+	return ip6 ? String(ip6).replace(/\/\d+$/, '') : '';
+}
+
+function clientConnInfo(mac, d) {
+	var key = String(mac || '').toUpperCase();
+	var stations = (d && d.netMap && d.netMap.stations) || {};
+	var ports = (d && d.netMap && d.netMap.ports) || {};
+	var legacy = (d && d.clientPorts) || {};
+	var ifname = stations[key] || ports[key] || legacy[key] || '';
+	if (/^wlan0$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '2.4G', icon: ICON.wifi, title: 'Wi-Fi · 2.4G（' + ifname + '）' };
+	if (/^wlan1$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '5G', icon: ICON.wifi, title: 'Wi-Fi · 5G（' + ifname + '）' };
+	if (/^wlan/i.test(ifname)) return { txt: 'Wi-Fi', sub: String(ifname).toUpperCase(), icon: ICON.wifi, title: 'Wi-Fi · ' + String(ifname).toUpperCase() };
+	if (ifname) {
+		var m = String(ifname).match(/^lan(\d+)$/i);
+		var label = m ? 'LAN' + m[1] : String(ifname).toUpperCase();
+		return { txt: '有线', sub: label, icon: ICON.ethernet, title: '有线 · ' + label };
+	}
+	return { txt: '—', sub: '', icon: ICON.ethernet, title: '未检测到在线连接' };
+}
+
+function clientOnlineCount(d) {
+	var n = 0;
+	var list = (d && Array.isArray(d.clients)) ? d.clients : [];
+	list.forEach(function (c) { if (c.online) n++; });
 	return n;
 }
 
 function clientStatText(d) {
-	return clientActiveCount(d) + ' / ' + (d.leases || []).length + ' 在线';
+	var list = (d && Array.isArray(d.clients)) ? d.clients : [];
+	return clientOnlineCount(d) + ' / ' + list.length + ' 在线';
 }
 
 function clientsBody(d) {
-	var rows = d.leases.slice(0, 6);
+	var rows = (d && Array.isArray(d.clients)) ? d.clients : [];
 	if (!rows.length)
-		return '<div class="ls-empty">暂无 DHCP 租约</div>';
+		return '<div class="ls-empty">暂无客户端</div>';
 
 	var head = '<div class="ls-ct-head"><span>设备</span><span>IP 地址</span><span>连接方式</span><span>速率</span></div>';
-	var body = rows.map(function (l, idx) {
-		var ip = l.ipaddr || l.ip || '';
-		var mac = l.macaddr || l.mac || '';
-		var name = l.hostname || '未知设备';
+	var body = rows.map(function (c, idx) {
+		var ip = pickClientIp(c);
+		var mac = c.macaddr || '';
+		var name = c.hostname || '未知设备';
 		var letter = String(name).replace(/[^A-Za-z0-9\u4e00-\u9fa5]/g, '').charAt(0) || '?';
-		var exp = '永久租约';
-		if (l.expires != null && Number(l.expires) > 0) {
-			var left = Number(l.expires);
-			exp = left >= 3600 ? Math.floor(left / 3600) + ' 小时后到期' : Math.max(1, Math.floor(left / 60)) + ' 分钟后到期';
-		}
 		var ic = hostIconCache[String(mac).toUpperCase()];
 		var conn = clientConnInfo(mac, d);
-		var tr = trafficForMac(mac, d);
+		var tr = c.traffic || trafficForMac(mac, d);
 		var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 		var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
 		var r = fmtRate(down + up);
 		var active = (down + up) > 0;
 		var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
+		var connTitle = conn.title;
+		if (!c.online && conn.txt === '—') {
+			connTxt = '离线';
+			connTitle = '当前离线';
+		}
+		var title = name + ' · ' + (mac || '无 MAC') + ' · ' + (c.online ? '在线' : '离线');
 
-		return '<div class="ls-crow" title="' + esc(name + ' · ' + mac + ' · ' + exp) + '">' +
+		return '<div class="ls-crow' + (c.online ? '' : ' offline') + '" title="' + esc(title) + '">' +
 			'<div class="ls-crow-dev">' +
-			'<span class="ls-avatar a' + (idx % 5 + 1) + (ic ? ' has-oui' : '') + '" data-mac="' + esc(mac) + '" data-hostname="' + esc(l.hostname || '') + '"' + (ic ? ' data-icon-done="1" title="' + esc(ic.title || '') + '"' : '') + '>' +
+			'<span class="ls-avatar a' + (idx % 5 + 1) + (ic ? ' has-oui' : '') + '" data-mac="' + esc(mac) + '" data-hostname="' + esc(c.hostname || '') + '"' + (ic ? ' data-icon-done="1" title="' + esc(ic.title || '') + '"' : '') + '>' +
 			(ic ? avatarIconMarkup(ic) : '<span class="ls-avatar-letter">' + esc(letter) + '</span>') + '</span>' +
 			'<span class="ls-crow-name">' + esc(name) + '</span></div>' +
 			'<span class="ls-crow-ip mono" title="' + esc(ip) + '">' + esc(ip || '--') + '</span>' +
-			'<span class="ls-crow-conn" title="' + esc(conn.title) + '"><span class="ls-crow-conn-ico">' + ICON.ethernet + '</span>' + esc(connTxt) + '</span>' +
+			'<span class="ls-crow-conn" title="' + esc(connTitle) + '"><span class="ls-crow-conn-ico">' + conn.icon + '</span>' + esc(connTxt) + '</span>' +
 			'<span class="ls-crow-rate' + (active ? ' active' : '') + '" title="下载 ' + fmtRate(down).v + ' ' + fmtRate(down).u + ' · 上传 ' + fmtRate(up).v + ' ' + fmtRate(up).u + '">' +
 			'<span class="ls-spark' + (active ? ' on' : '') + '">' + ICON.wave + '</span>' +
 			'<strong>' + r.v + ' <small>' + r.u + '</small></strong></span>' +
@@ -1258,9 +1459,9 @@ function ponBody(p, twoRow) {
 	var rxCls = rx == null ? '' : (rx > -25 ? 'ok' : rx > -28 ? 'warn' : 'err');
 	var fmtN = function (v, unit, d) { return v == null || isNaN(v) ? '--' : Number(v).toFixed(d) + ' ' + unit; };
 	var stateTxt = String(p.state || '已连接');
-	var okState = /^(o5|o1|up|online|已注册|已连接)$/i.test(stateTxt);
+	var okState = /^(o5|up|online|已注册|已连接)$/i.test(stateTxt);
 	var stateLabel = stateTxt;
-	if (/^o[1-5]$/i.test(stateLabel)) stateLabel += ' · 已注册';
+	if (/^o[1-5]$/i.test(stateLabel)) stateLabel += okState ? ' · 已注册' : ' · 未注册';
 
 	var rxW = rx == null ? 30 : rx >= -20 ? 100 : rx >= -23 ? 86 : rx >= -26 ? 70 : rx >= -28 ? 54 : 38;
 	var txW = tx == null ? 30 : Math.max(30, Math.min(100, tx / 5 * 100));
@@ -1694,7 +1895,7 @@ return view.extend({
 				'<section class="ls-card ls-col-8' + cardOpen('clients') + '" data-card="clients">' +
 					'<div class="ls-card-head">' +
 						'<div class="ls-card-title"><span class="ls-ico">' + ICON.clients + '</span>客户端</div>' +
-						'<div class="ls-card-tools"><span class="ls-client-stat" title="活跃客户端（有连接或流量） / DHCP 租约总数"><span class="ls-client-stat-ico">' + ICON.refresh + '</span><span id="ls-client-count">' + esc(clientStatText(d)) + '</span></span>' + cardToggle('clients') + '</div>' +
+						'<div class="ls-card-tools"><span class="ls-client-stat" title="在线客户端（ARP / Wi-Fi 关联） / 客户端总数"><span class="ls-client-stat-ico">' + ICON.refresh + '</span><span id="ls-client-count">' + esc(clientStatText(d)) + '</span></span>' + cardToggle('clients') + '</div>' +
 					'</div>' +
 					'<div class="ls-card-body" id="ls-clients-body">' + clientsHtml + '</div>' +
 				'</section>' +
@@ -1835,11 +2036,18 @@ return view.extend({
 			if ((el = $('ls-kpi-tx'))) el.innerHTML = tx.v + ' <small>' + tx.u + '</small>';
 			if ((el = $('ls-kpi-conn'))) el.innerHTML = (next.conn != null ? next.conn : '--') + ' <small>/ ' + (next.connMax != null ? next.connMax : '--') + '</small>';
 			if ((el = $('ls-kpi-connbar')) && next.conn != null && next.connMax) el.style.width = Math.min(100, next.conn / next.connMax * 100).toFixed(1) + '%';
-			if ((el = $('ls-kpi-leases'))) el.innerHTML = next.leases.length + ' <small>台</small>';
+			if ((el = $('ls-kpi-leases'))) el.innerHTML = clientOnlineCount(next) + ' <small>台</small>';
+			if ((el = $('ls-kpi-clientstat'))) el.innerHTML = '<i class="ls-dot"></i>' + esc(clientStatText(next));
 			if ((el = $('ls-client-count'))) el.textContent = clientStatText(next);
 			if ((el = $('ls-traffic-body'))) setHtmlCached(el, renderChart(trafficSamples(state.range), state.range));
 			if ((el = $('ls-resources-body'))) setHtmlCached(el, resourcesBody(next));
-			if ((el = $('ls-clients-body')) && setHtmlCached(el, clientsBody(next))) resolveClientIcons(el);
+			if ((el = $('ls-clients-body'))) {
+				var cst = el.scrollTop;
+				if (setHtmlCached(el, clientsBody(next))) {
+					resolveClientIcons(el);
+					if (cst) el.scrollTop = cst;
+				}
+			}
 			if ((el = $('ls-wan-body'))) setHtmlCached(el, wanInfoBody(next));
 			if ((el = $('ls-wan-proto'))) {
 				el.className = 'ls-pill ' + (next.up ? 'ok' : 'err');

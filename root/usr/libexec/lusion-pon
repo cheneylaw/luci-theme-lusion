@@ -44,6 +44,17 @@ for f in /tmp/lusion/pon.json /etc/lusion/pon.json; do
 	fi
 done
 
+# 3b. built-in ZTE zte-ponctl probe (e.g. ZX279133 native PON)
+if command -v zte-ponctl >/dev/null 2>&1 && [ -x /usr/libexec/lusion-pon-zte ]; then
+	OUT=$(/usr/libexec/lusion-pon-zte 2>/dev/null)
+	case "$OUT" in
+		*'"present":true'*)
+			printf '%s\n' "$OUT"
+			exit 0
+			;;
+	esac
+fi
+
 # 4. auto detection: PON netdev or sysfs class
 PRESENT=0
 for d in /sys/class/net/pon* /sys/class/net/gpon* /sys/class/net/epon* /sys/class/pon /sys/class/pon*; do

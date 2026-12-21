@@ -1485,10 +1485,10 @@ body.ls-body .cbi-progressbar {
 	background: var(--ls-track);
 	border-radius: 8px;
 	height: 8px;
-	overflow: hidden;
+	overflow: visible;
 	border: 0;
 }
-body.ls-body .cbi-progressbar > div { background: var(--ls-grad); }
+body.ls-body .cbi-progressbar > div { background: var(--ls-grad); border-radius: 8px; }
 
 body.ls-body .cbi-dropdown,
 body.ls-body .cbi-dynlist,
@@ -2219,6 +2219,21 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-client-stat-ico { width: 13px; height: 13px; display: inline-flex; color: var(--ls-text-3); }
 .ls-client-stat-ico svg { width: 100%; height: 100%; }
 .ls-ctable { display: flex; flex-direction: column; }
+#ls-clients-body {
+	max-height: 444px;
+	overflow-y: auto;
+	overflow-x: hidden;
+	scrollbar-width: thin;
+	scrollbar-color: var(--ls-track) transparent;
+}
+#ls-clients-body .ls-ct-head {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--ls-card-2);
+	backdrop-filter: blur(12px);
+}
+.ls-crow.offline { opacity: .55; }
 .ls-ct-head,
 .ls-crow {
 	display: grid;

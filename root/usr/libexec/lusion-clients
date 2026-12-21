@@ -1,0 +1,55 @@
+#!/bin/sh
+# Lusion client map: bridge-port / Wi-Fi association snapshot
+# Output: {"ports":{"MAC":"lan1|wlan0|wlan1|..."},"stations":{"MAC":"wlan0|wlan1"}}
+
+TMP="/tmp/lusion-clients.$$"
+mkdir -p "$TMP" || { echo '{"ports":{},"stations":{}}'; exit 0; }
+
+bridge fdb show br br-lan 2>/dev/null > "$TMP/fdb"
+
+set -- "$TMP/fdb"
+for d in /sys/class/net/wlan*; do
+	[ -e "$d" ] || continue
+	i=${d##*/}
+	iwinfo "$i" assoclist 2>/dev/null > "$TMP/$i"
+	set -- "$@" "$TMP/$i"
+done
+
+awk '
+function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+{
+	f = FILENAME
+	sub(/^.*\//, "", f)
+	if (f == "fdb") {
+		if ($2 == "dev" && $4 == "master" && $5 == "br-lan" && $0 !~ /permanent|self|vlan/) {
+			dev = $3
+			if (dev ~ /^(lan[0-9]+|wlan[0-9]+|fttr[0-9]+)$/) {
+				mac = toupper($1)
+				if (!(mac in pseen)) { pseen[mac] = 1; porder[++pn] = mac }
+				ports[mac] = dev
+			}
+		}
+	} else if (f ~ /^wlan[0-9]+$/) {
+		if ($1 ~ /^[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]$/) {
+			mac = toupper($1)
+			if (!(mac in sseen)) { sseen[mac] = 1; sorder[++sn] = mac }
+			stations[mac] = f
+		}
+	}
+}
+END {
+	printf "{\"ports\":{"
+	for (i = 1; i <= pn; i++) {
+		m = porder[i]
+		printf "%s\"%s\":\"%s\"", (i > 1 ? "," : ""), m, ports[m]
+	}
+	printf "},\"stations\":{"
+	for (i = 1; i <= sn; i++) {
+		m = sorder[i]
+		printf "%s\"%s\":\"%s\"", (i > 1 ? "," : ""), m, stations[m]
+	}
+	printf "}}\n"
+}
+' "$@" 2>/dev/null
+
+rm -rf "$TMP"

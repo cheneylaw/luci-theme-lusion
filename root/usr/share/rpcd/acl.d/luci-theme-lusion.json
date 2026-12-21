@@ -44,6 +44,12 @@
 				"/usr/libexec/lusion-wifi": [
 					"exec"
 				],
+				"/usr/libexec/lusion-clients": [
+					"exec"
+				],
+				"/usr/libexec/luci-arp": [
+					"exec"
+				],
 				"/usr/libexec/lusion-wifi-temp": [
 					"exec"
 				],
@@ -77,6 +83,21 @@
 				"/sys/class/thermal/thermal_zone4/temp": [
 					"read"
 				],
+				"/sys/devices/virtual/thermal/thermal_zone0/temp": [
+					"read"
+				],
+				"/sys/devices/virtual/thermal/thermal_zone1/temp": [
+					"read"
+				],
+				"/sys/devices/virtual/thermal/thermal_zone2/temp": [
+					"read"
+				],
+				"/sys/devices/virtual/thermal/thermal_zone3/temp": [
+					"read"
+				],
+				"/sys/devices/virtual/thermal/thermal_zone4/temp": [
+					"read"
+				],
 				"/usr/libexec/lusion-latency": [
 					"exec"
 				],
@@ -91,6 +112,9 @@
 				],
 				"/usr/libexec/lusion-soc": [
 					"exec"
+				],
+				"/tmp/luci-client-history.json": [
+					"read"
 				]
 			},
 			"uci": [

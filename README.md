@@ -171,14 +171,14 @@ printf '{"present":true,"state":"%s","mode":"XGS-PON","rx":%s,"tx":%s,"temp":%s,
 chmod +x /etc/lusion/pon-hook.sh
 ```
 
-此外，仓库内置了适用于搭载 **zte-ponctl** 的中兴方案光猫（如 SG350H / F7607P，ZX279133 平台）的现成脚本：
+仓库内置了适用于搭载 **zte-ponctl** 的中兴方案光猫（如 SG350H / F7607P / G7615AV5，ZX279133 平台）的支持。未配置 `/etc/lusion/pon-hook.sh` 或 `pon.json` 时，主题会自动调用 `zte-ponctl` 读取光模块状态与 DDM 参数（只提取状态/模式/收光/发光/温度/电压/型号，**不会输出 SN、LOID 等敏感字段**）。也可以手动启用示例 hook 覆盖自动探测：
 
 ```sh
 cp /usr/share/lusion/pon-hook-zte.example.sh /etc/lusion/pon-hook.sh
 chmod +x /etc/lusion/pon-hook.sh
 ```
 
-它会把 `zte-ponctl` 输出解析为 `state / mode / rx / tx / temp / voltage / model`，实测 SG350H 可显示：`O5 · XGS-PON · 收光 -18.9 dBm · 发光 4.4 dBm · 光衰 23.4 dB · 温度 30 °C · 电压 3.36 V`。
+它会把 `zte-ponctl` 输出解析为 `state / mode / rx / tx / temp / voltage / model`，实测 SG350H 可显示：`O5 · XGS-PON · 收光 -18.9 dBm · 发光 4.4 dBm · 光衰 23.4 dB · 温度 30 °C · 电压 3.36 V`；G7615AV5 实测可显示 `O5 · XGS-PON · 收光 -14.1 dBm · 发光 1.6 dBm · 光衰 15.6 dB · 温度 42 °C · 电压 3.3 V`。
 
 ---
 
