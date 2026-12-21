@@ -560,6 +560,9 @@ function gaugeSvg(pct, id, c1, c2, label, text, icon, subHtml) {
 
 /* ---------- state ---------- */
 
+var hostIconCache = {};
+var ouiLoader = null;
+
 var state = {
 	prevCpu: null,
 	prevNet: null,
@@ -908,6 +911,53 @@ function resourcesBody(d) {
 		'</div>' +
 		'</div>';
 	return html;
+}
+
+/* ---------- online host device icons (firmware OUI database + type hints) ---------- */
+
+var HOST_SVG = {
+	computer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="4" width="14" height="11" rx="1.5"/><path d="M8.5 15v4m-4 0h8M2 12h13"/><rect x="18" y="3" width="4.5" height="17" rx="1"/><path d="M19.7 6h1.1m-1.1 3h1.1m-.55 7.5h.01"/></svg>',
+	phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="1.5" width="12" height="21" rx="2.5"/><path d="M10 4h4m-3 15.5h2"/></svg>',
+	tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>',
+	camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="12" rx="2.5"/><path d="M8 7l1.5-2.5h5L16 7"/><circle cx="12" cy="13" r="3.4"/></svg>',
+	speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><circle cx="12" cy="14" r="3.4"/><circle cx="12" cy="7" r="1.1"/></svg>',
+	printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8" rx="2"/><rect x="7" y="13" width="10" height="7.5" rx="1"/></svg>',
+	console: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="10" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="18" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
+	nas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16"/><circle cx="7.5" cy="6" r=".8" fill="currentColor" stroke="none"/><circle cx="7.5" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="7.5" cy="18" r=".8" fill="currentColor" stroke="none"/></svg>',
+	iot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><circle cx="12" cy="12" r="2.5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>',
+	router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12.5" width="18" height="6.5" rx="2"/><path d="M7 12.5V8M17 12.5V8M4.5 7.5l2-2M19.5 7.5l-2-2"/><circle cx="7.5" cy="15.8" r=".8" fill="currentColor" stroke="none"/><circle cx="10.5" cy="15.8" r=".8" fill="currentColor" stroke="none"/></svg>'
+};
+
+var HOST_SVG_TITLE = {
+	computer: '电脑', phone: '手机', tv: '电视 / 投影', camera: '摄像头',
+	speaker: '智能音箱', printer: '打印机', console: '游戏主机',
+	nas: 'NAS 存储', iot: '智能设备', router: '路由器 / AP'
+};
+
+function loadOui() {
+	if (ouiLoader)
+		return ouiLoader;
+	var p = new Promise(function (resolve) {
+		if (window.luciOUI)
+			return resolve(window.luciOUI);
+		var sc = document.createElement('script');
+		sc.src = L.resource('oui/oui.js') + '?v=11';
+		sc.onload = function () { resolve(window.luciOUI || null); };
+		sc.onerror = function () { resolve(null); };
+		document.head.appendChild(sc);
+	});
+	ouiLoader = p.then(function (oui) {
+		if (!oui)
+			return null;
+		return uci.load('oui').catch(function () {}).then(function () {
+			try {
+				if (oui.setDevices)
+					oui.setDevices(uci.sections('oui', 'device'));
+			} catch (e) {}
+			return oui;
+		});
+	});
+	return ouiLoader;
 }
 
 function loadOui() {
