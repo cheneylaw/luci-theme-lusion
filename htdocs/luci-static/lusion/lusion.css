@@ -1517,6 +1517,14 @@ body.ls-body .cbi-button-reset,
 body.ls-body .cbi-button-remove { color: var(--ls-red) !important; }
 body.ls-body .cbi-button-action { color: var(--ls-accent) !important; }
 
+/* Mesh plugin uses <a class="zmesh-btn ..."> as buttons; the generic link
+ * color override above would make their labels unreadable on filled buttons. */
+body.ls-body a.zmesh-btn { color: var(--zmesh-text, var(--ls-text)); }
+body.ls-body a.zmesh-btn-primary,
+body.ls-body a.zmesh-btn-primary:hover:not([disabled]) { color: #fff; }
+body.ls-body a.zmesh-btn-danger,
+body.ls-body a.zmesh-btn-danger:hover:not([disabled]) { color: var(--zmesh-err, var(--ls-red)); }
+
 body.ls-body .table {
 	background: transparent;
 	border: 1px solid var(--ls-card-border);
