@@ -95,6 +95,31 @@
 		});
 
 		initTableScroll();
+		initIndicators();
+	}
+
+	/* The theme renders LuCI indicators (e.g. poll status) as icon-only circular
+	   buttons. Keep their native text as an accessible name / hover tooltip. */
+	function decorateIndicators() {
+		var box = document.getElementById('indicators');
+		if (!box)
+			return;
+		var items = box.querySelectorAll('[data-indicator]');
+		for (var i = 0; i < items.length; i++) {
+			var el = items[i];
+			if (el.getAttribute('title') || el.getAttribute('aria-label'))
+				continue;
+			var label = (el.textContent || '').trim() || '刷新';
+			el.setAttribute('title', label);
+			el.setAttribute('aria-label', label);
+		}
+	}
+
+	function initIndicators() {
+		decorateIndicators();
+		var box = document.getElementById('indicators');
+		if (box && window.MutationObserver)
+			new MutationObserver(decorateIndicators).observe(box, { childList: true, subtree: true });
 	}
 
 	function isLumenPage() {

@@ -703,24 +703,50 @@ body.ls-body ::-webkit-scrollbar-thumb { background: var(--ls-track); border-rad
 	gap: 6px;
 }
 .ls-indicators [data-indicator] {
-	width: auto;
+	position: relative;
+	width: 34px;
 	min-width: 34px;
 	height: 34px;
-	padding: 0 12px;
-	border-radius: 11px;
+	padding: 0;
+	border-radius: 999px;
 	background-color: var(--ls-glass);
 	border: 1px solid var(--ls-card-border);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	background-size: 18px 18px;
-	color: var(--ls-text);
+	color: var(--ls-text-2);
 	font-family: inherit;
-	font-size: 12.5px;
+	font-size: 0;
 	font-weight: 600;
-	line-height: 1;
+	line-height: 0;
 	white-space: nowrap;
 	cursor: pointer;
+	-webkit-backdrop-filter: blur(12px);
+	backdrop-filter: blur(12px);
+	transition: color .18s, border-color .18s, box-shadow .18s, background-color .18s;
+}
+/* LuCI injects the indicator label as text (e.g. 刷新); hide it and draw the
+ * same refresh glyph used by the dashboard icon set at a single-glyph size. */
+.ls-indicators [data-indicator]::before {
+	content: '';
+	width: 17px;
+	height: 17px;
+	display: block;
+	background-color: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 1 0-2.3 6.3'/%3E%3Cpath d='M20 4v7h-7'/%3E%3C/svg%3E") center / 17px 17px no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 1 0-2.3 6.3'/%3E%3Cpath d='M20 4v7h-7'/%3E%3C/svg%3E") center / 17px 17px no-repeat;
+	transition: transform .35s ease;
+}
+.ls-indicators [data-indicator]:hover {
+	color: var(--ls-green);
+	border-color: rgba(34, 197, 94, .45);
+}
+.ls-indicators [data-indicator]:active::before { transform: rotate(180deg); }
+.ls-indicators [data-indicator][data-style="active"] {
+	color: var(--ls-green);
+	border-color: rgba(34, 197, 94, .5);
+	background-color: var(--ls-glass);
+	box-shadow: 0 0 0 2px rgba(34, 197, 94, .14);
 }
 
 .ls-content {
@@ -1895,37 +1921,25 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 		position: sticky;
 		top: 0;
 		z-index: 50;
+		gap: 6px;
 		margin: -10px -12px 10px;
-		padding: 12px 12px 10px;
+		padding: 12px 10px 10px;
 		background: var(--ls-glass);
 		border-bottom: 1px solid var(--ls-card-border);
 		-webkit-backdrop-filter: blur(20px) saturate(160%);
 		backdrop-filter: blur(20px) saturate(160%);
 	}
 
-	.ls-mobile-brand { display: inline-flex; }
+	.ls-topbar-left { gap: 6px; }
+	.ls-mobile-brand { display: inline-flex; gap: 6px; }
+	.ls-topbar-right { gap: 6px; }
+	.ls-menu-btn { padding: 0 10px; }
 	.ls-crumb { display: none; }
 	.ls-mode { display: none; }
 	.ls-theme-btn { width: 32px; height: 32px; padding: 0; gap: 0; justify-content: center; max-width: none; }
 	.ls-theme-btn .ls-theme-name,
 	.ls-theme-btn .ls-theme-caret { display: none; }
 	.ls-theme-pop { position: fixed; right: 12px; top: 58px; }
-	.ls-indicators [data-indicator] {
-		height: 34px;
-		min-width: 34px;
-		padding: 0 14px;
-		border-radius: 999px;
-		font-size: 13px;
-		color: var(--ls-text-2);
-		border-color: var(--ls-card-border);
-		box-shadow: none;
-	}
-	.ls-indicators [data-indicator][data-style="active"] {
-		color: var(--ls-green);
-		border-color: rgba(34, 197, 94, .5);
-		background-color: var(--ls-glass);
-		box-shadow: 0 0 0 2px rgba(34, 197, 94, .14);
-	}
 
 	.ls-table-scroll .table .td,
 	.ls-table-scroll .table .th { white-space: nowrap; }
