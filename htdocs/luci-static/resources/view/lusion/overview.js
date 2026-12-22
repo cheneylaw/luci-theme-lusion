@@ -1336,8 +1336,9 @@ function buildClientList(d) {
 		c.total = c.traffic ? (Number(c.traffic.total_upload) || 0) + (Number(c.traffic.total_download) || 0) : 0;
 	});
 	list.sort(function (a, b) {
-		if (b.total !== a.total) return b.total - a.total;
+		// Keep online clients at the top and push offline devices to the bottom.
 		if (a.online !== b.online) return a.online ? -1 : 1;
+		if (b.total !== a.total) return b.total - a.total;
 		return String(a.hostname).localeCompare(String(b.hostname));
 	});
 	return list;
