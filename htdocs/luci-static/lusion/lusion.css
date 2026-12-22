@@ -1960,6 +1960,61 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 }
 
 @media (max-width: 900px) {
+	/* Mobile CBI forms: stack titles above full-width fields */
+	body.ls-body .cbi-value {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 6px;
+		margin-bottom: 12px;
+	}
+	body.ls-body .cbi-value label.cbi-value-title {
+		flex: 0 0 auto;
+		width: auto;
+		max-width: 100%;
+		text-align: left;
+		padding-top: 0;
+		line-height: 1.4;
+	}
+	body.ls-body .cbi-value-field {
+		margin-left: 0;
+		flex: 1 1 auto;
+		width: 100%;
+		min-width: 0;
+	}
+	body.ls-body .cbi-value-field input[type="text"],
+	body.ls-body .cbi-value-field input[type="password"],
+	body.ls-body .cbi-value-field input[type="number"],
+	body.ls-body .cbi-value-field input[type="email"],
+	body.ls-body .cbi-value-field input[type="url"],
+	body.ls-body .cbi-value-field input[type="search"],
+	body.ls-body .cbi-value-field textarea,
+	body.ls-body .cbi-value-field select,
+	body.ls-body .cbi-value-field .cbi-input-text,
+	body.ls-body .cbi-value-field .cbi-input-password,
+	body.ls-body .cbi-value-field .cbi-input-select,
+	body.ls-body .cbi-value-field .cbi-input-file {
+		width: 100% !important;
+		max-width: 100% !important;
+		min-width: 0;
+	}
+	body.ls-body .cbi-value-field .cbi-dropdown:not(.btn):not(.cbi-button),
+	body.ls-body .cbi-value-field .cbi-dynlist {
+		width: 100% !important;
+		max-width: 100% !important;
+		min-width: 0;
+	}
+	body.ls-body .cbi-value-field .control-group {
+		width: 100%;
+		max-width: 100%;
+		flex-wrap: wrap;
+	}
+	body.ls-body .cbi-value-field .control-group > input,
+	body.ls-body .cbi-value-field .cbi-dynlist > .add-item > input {
+		flex: 1 1 auto;
+		width: auto !important;
+		min-width: 0;
+	}
+
 	.ls-only-mobile { display: inline-flex !important; }
 	.ls-only-desktop { display: none !important; }
 
