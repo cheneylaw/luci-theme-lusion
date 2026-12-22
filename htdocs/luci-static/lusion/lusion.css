@@ -393,9 +393,9 @@ body.ls-body ::-webkit-scrollbar-thumb { background: var(--ls-track); border-rad
 .ls-group-head:hover { background: var(--ls-hover); }
 
 .ls-home.active {
-	background: var(--ls-text);
-	color: var(--ls-bg) !important;
-	box-shadow: 0 6px 16px rgba(15, 27, 45, .16);
+	background: var(--ls-grad);
+	color: #fff !important;
+	box-shadow: 0 6px 16px rgba(91, 124, 250, .26);
 }
 :root[data-darkmode="true"] .ls-home.active {
 	background: linear-gradient(135deg, rgba(91, 124, 250, .9), rgba(139, 92, 246, .85));
