@@ -1244,8 +1244,10 @@ function buildClientList(d) {
 	var stations = (d.netMap && d.netMap.stations) || {};
 	var history = d.clientHistory || {};
 	var hints = d.hostHints || {};
-	var leases = dhcp.concat(
-		arp,
+	// Prefer the current ARP address over a stale DHCP lease for the same MAC
+	// (e.g. a client switched from DHCP to a manually configured static IP).
+	var leases = arp.concat(
+		dhcp,
 		Object.keys(stations).map(function (mac) { return { macaddr: mac, _station: true }; }),
 		(Array.isArray(history.dhcp_leases) ? history.dhcp_leases : []).map(function (l) { return Object.assign({}, l, { _historical: true }); })
 	);
