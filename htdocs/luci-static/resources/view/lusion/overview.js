@@ -2066,40 +2066,134 @@ function pathNetworks(d) {
 	return out.slice(0, 4);
 }
 
-/* wired ports on the LAN bridge, with DHCP hosts when available, else FDB hosts */
+/* wired ports on the LAN bridge, counting currently online clients.
+ * Sources: luci.vantage wired hosts, lusion-clients bridge FDB map,
+ * ARP/DHCP merged client list, and DHCP leases as a last-resort fallback. */
 function pathWiredInfo(d) {
-	var groups = {}, leaseMacs = {}, wiredPort = {};
+	d = d || {};
+	var wiredPort = {};
+	function notePort(mac, port) {
+		mac = normMac(mac);
+		port = port ? String(port) : '';
+		if (mac && port && !/^wlan/i.test(port) && !wiredPort[mac]) wiredPort[mac] = port;
+	}
 	(d.wiredHosts || []).forEach(function (h) {
-		var mac = normMac(h && h.mac), port = h && h.port ? String(h.port) : '';
-		if (mac && port && !wiredPort[mac]) wiredPort[mac] = port;
+		if (h) notePort(h.mac || h.macaddr, h.port);
 	});
-	(d.leases || []).forEach(function (l) {
-		var mac = normMac(l.macaddr || l.mac);
-		var port = (d.clientPorts && d.clientPorts[mac]) || wiredPort[mac] || '';
-		if (!mac || !port) return;
-		var g = groups[port] || (groups[port] = { leases: [], extra: [] });
-		g.leases.push({ name: l.hostname || '未知设备', ip: l.ipaddr || l.ip || '', mac: mac });
-		leaseMacs[mac] = 1;
+	var netPorts = (d.netMap && d.netMap.ports) || {};
+	Object.keys(netPorts).forEach(function (mac) { notePort(mac, netPorts[mac]); });
+	var oldPorts = d.clientPorts || {};
+	Object.keys(oldPorts).forEach(function (mac) { notePort(mac, oldPorts[mac]); });
+
+	var stations = {};
+	Object.keys((d.netMap && d.netMap.stations) || {}).forEach(function (mac) {
+		stations[normMac(mac)] = 1;
 	});
+	function isWifi(mac) {
+		return !!(stations[mac] || /^wlan/i.test(netPorts[mac] || ''));
+	}
+
+	var hosts = {}, order = [];
+	function addHost(mac, h) {
+		mac = normMac(mac);
+		if (!mac || isWifi(mac)) return;
+		if (!hosts[mac]) {
+			hosts[mac] = { name: '', ip: '', mac: mac, online: false };
+			order.push(mac);
+		}
+		var x = hosts[mac];
+		if (h.online) x.online = true;
+		if (!x.name && h.name) x.name = h.name;
+		if (!x.ip && h.ip) x.ip = h.ip;
+	}
+
+	/* Prefer the merged, ARP-aware client list so static-IP hosts are counted.
+	 * If it is unavailable, fall back to DHCP leases + raw ARP entries. */
+	var haveClients = Array.isArray(d.clients) && d.clients.length > 0;
+	if (haveClients) {
+		d.clients.forEach(function (c) {
+			if (!c || !c.macaddr || !c.online) return;
+			addHost(c.macaddr, {
+				name: c.hostname || c.hintName || '',
+				ip: pickClientIp(c),
+				online: true
+			});
+		});
+	} else {
+		(d.leases || []).forEach(function (l) {
+			if (!l) return;
+			addHost(l.macaddr || l.mac, {
+				name: l.hostname || '',
+				ip: l.ipaddr || l.ip || '',
+				online: true
+			});
+		});
+		(d.arpClients || []).forEach(function (a) {
+			if (!a) return;
+			addHost(a.macaddr, { name: '', ip: a.ipaddr || '', online: true });
+		});
+	}
 	(d.wiredHosts || []).forEach(function (h) {
-		var mac = normMac(h && h.mac), port = h && h.port ? String(h.port) : '';
-		if (!mac || !port || leaseMacs[mac]) return;
-		var g = groups[port] || (groups[port] = { leases: [], extra: [] });
-		if (g.extra.some(function (x) { return x.mac === mac; })) return;
-		g.extra.push({ name: '设备 ' + mac.slice(-5).replace(/:/g, ''), ip: '', mac: mac });
+		if (!h) return;
+		addHost(h.mac || h.macaddr, {
+			name: h.name || h.hostname || '',
+			ip: h.ip || h.ipaddr || '',
+			online: true
+		});
 	});
+
+	var groups = {};
+	function pushTo(port, h) {
+		var g = groups[port] || (groups[port] = { leases: [], extra: [] });
+		if (g.leases.some(function (x) { return x.mac === h.mac; })) return;
+		g.leases.push({ name: h.name || '未知设备', ip: h.ip || '', mac: h.mac });
+	}
+
 	var lanMembers = {}, hasMembers = false;
 	pathNetworks(d).forEach(function (n) {
 		if (n.label === 'LAN' || n.dev === 'br-lan') {
 			n.members.forEach(function (m) { lanMembers[m] = 1; hasMembers = true; });
 		}
 	});
+	function activeLanPorts() {
+		var list = Object.keys(lanMembers).filter(function (port) {
+			return /^(lan|eth|usb)/i.test(port) && portIsUp(port, d);
+		});
+		if (!list.length) {
+			Object.keys(d.devices || {}).forEach(function (port) {
+				if (/^lan\d+$/i.test(port) && portIsUp(port, d) && list.indexOf(port) < 0)
+					list.push(port);
+			});
+		}
+		return list;
+	}
+
+	var unassigned = [];
+	order.forEach(function (mac) {
+		var h = hosts[mac];
+		if (!h.online) return;
+		var port = wiredPort[mac] || '';
+		if (port && !/^(ppp|pppoe|pon|wg|tun|tap|br-|eth\.)/i.test(port))
+			pushTo(port, h);
+		else if (!port)
+			unassigned.push(h);
+	});
+	/* Some builds (e.g. Airoha PonWrt) expose no per-port FDB map. When the LAN
+	 * bridge has a single active physical port, attribute its online hosts there. */
+	if (unassigned.length) {
+		var cands = activeLanPorts();
+		if (cands.length === 1) {
+			unassigned.forEach(function (h) { pushTo(cands[0], h); });
+			unassigned = [];
+		}
+	}
+
 	var out = [];
 	Object.keys(groups).forEach(function (port) {
-		if (hasMembers && !lanMembers[port]) return;
+		if (hasMembers && !lanMembers[port] && !/^lan\d+$/i.test(port)) return;
 		if (/^(ppp|pppoe|pon|wg|tun|tap|br-|eth\.)/i.test(port)) return;
 		var g = groups[port];
-		var list = g.leases.length ? g.leases : g.extra;
+		var list = g.leases.slice();
 		list.sort(function (a, b) { return a.mac.localeCompare(b.mac); });
 		if (!list.length) return;
 		out.push({ port: port, leases: g.leases, list: list, total: list.length });
@@ -2111,6 +2205,10 @@ function pathWiredInfo(d) {
 			if (out.length >= 8 || !/^(lan|eth|usb)/i.test(port) || !portIsUp(port, d)) return;
 			out.push({ port: port, leases: [], list: [], total: 0 });
 		});
+	}
+	if (unassigned.length) {
+		unassigned.sort(function (a, b) { return a.mac.localeCompare(b.mac); });
+		out.unmapped = unassigned;
 	}
 	return out;
 }
@@ -2169,7 +2267,7 @@ function pathNodeHtml(o) {
 }
 
 function pathWiredBranchHtml(ports, d) {
-	var totalHosts = 0;
+	var totalHosts = (ports.unmapped && ports.unmapped.length) || 0;
 	ports.forEach(function (p) { totalHosts += p.total || 0; });
 	var head = pathNodeHtml({
 		cls: 'ls-path-branch-head', icon: ICON.ports, kicker: '有线',
@@ -2264,7 +2362,7 @@ function pathHtml(d) {
 		if (ports.length) branches += pathWiredBranchHtml(ports, d);
 	} else {
 		var nets = pathNetworks(d);
-		var lanTotal = 0;
+		var lanTotal = (ports.unmapped && ports.unmapped.length) || 0;
 		ports.forEach(function (p) { lanTotal += p.total || 0; });
 		nets.forEach(function (n, i) {
 			var sub = (n.dev || '--') + (n.ip ? ' · ' + n.ip + (n.mask ? '/' + n.mask : '') : '');
@@ -2309,7 +2407,10 @@ function pathKey(d) {
 		parts.push('p:' + [p.port, portIsUp(p.port, d) ? 1 : 0, (di && di.speed) || '',
 			p.list.map(function (h) { return h.mac + ':' + h.name + ':' + h.ip; }).join(',')].join('|'));
 	});
-	if (ports.length) parts.push('wired');
+	if (ports.unmapped && ports.unmapped.length) {
+		parts.push('wu:' + ports.unmapped.map(function (h) { return h.mac + ':' + h.name + ':' + h.ip; }).join(','));
+	}
+	if (ports.length || (ports.unmapped && ports.unmapped.length)) parts.push('wired');
 	return parts.join('\n');
 }
 
