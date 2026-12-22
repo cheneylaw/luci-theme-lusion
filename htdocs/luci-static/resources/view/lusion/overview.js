@@ -20,7 +20,6 @@ var callDevices = rpc.declare({ object: 'network.device', method: 'status', expe
 var callLeases = rpc.declare({ object: 'luci-rpc', method: 'getDHCPLeases', expect: { '': {} } });
 var callHostHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
 var callTraffic = rpc.declare({ object: 'luci.client-traffic', method: 'snapshot', expect: { '': {} } });
-var callTrafficSummary = rpc.declare({ object: 'luci.client-traffic', method: 'summary', expect: { '': {} } });
 var callWired = rpc.declare({ object: 'luci.vantage', method: 'wired', expect: { '': {} } });
 
 var CARD_KEY = 'lusion-cards-collapsed';
@@ -631,6 +630,25 @@ var state = {
 
 /* ---------- data collection ---------- */
 
+/* Slow-moving probes are cached briefly on the client so the 3 s poll only
+ * hits the router for metrics that actually need live sampling. This cuts
+ * background rpcd/ubus calls sharply and keeps the UI responsive on routers
+ * with a weak CPU. */
+var slowCache = {};
+
+function cachedCall(key, ttl, loader) {
+	var now = Date.now();
+	var hit = slowCache[key];
+	if (hit && now - hit.t < ttl)
+		return Promise.resolve(hit.v);
+	return Promise.resolve().then(loader).then(function (v) {
+		slowCache[key] = { t: Date.now(), v: v };
+		return v;
+	}).catch(function () {
+		return hit ? hit.v : null;
+	});
+}
+
 function pickMain(ifaces) {
 	ifaces = ifaces || [];
 	var wan = ifaces.filter(function (i) { return i.interface === 'wan' || i.interface === 'wan6'; })[0];
@@ -697,36 +715,39 @@ function readStaticExec(path, key) {
 }
 
 function collect() {
+	var hasVendorTraffic = !!(state.clientTraffic && Object.keys(state.clientTraffic).length);
 	return Promise.all([
 		boardInfo(),
 		callInfo().catch(function () { return null; }),
 		callIfaces().catch(function () { return null; }),
 		callDevices().catch(function () { return null; }),
-		callLeases().catch(function () { return null; }),
+		cachedCall('leases', 10000, function () { return callLeases(); }),
 		readText('/proc/stat'),
 		readText('/proc/meminfo'),
 		readText('/proc/net/dev'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_count'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_max'),
-		readTemps().then(function (t) {
-			if (t != null) return t;
-			return fs.exec('/usr/libexec/lusion-temp').catch(function () { return null; }).then(parseTempRes);
+		cachedCall('temp', 10000, function () {
+			return readTemps().then(function (t) {
+				if (t != null) return t;
+				return fs.exec('/usr/libexec/lusion-temp').catch(function () { return null; }).then(parseTempRes);
+			});
 		}),
-		fs.exec('/usr/libexec/lusion-pon').catch(function () { return null; }),
+		cachedCall('pon', 10000, function () { return fs.exec('/usr/libexec/lusion-pon'); }),
 		callTraffic().catch(function () { return null; }),
-		callWired().catch(function () { return null; }),
-		fs.exec('/usr/libexec/lusion-usb').catch(function () { return null; }),
-		fs.exec('/usr/libexec/lusion-wifi').catch(function () { return null; }),
+		cachedCall('wired', 15000, function () { return callWired(); }),
+		cachedCall('usb', 15000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
+		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
-		fs.exec('/usr/libexec/lusion-wifi-temp').catch(function () { return null; }),
-		callTrafficSummary().catch(function () { return null; }),
+		cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
+		Promise.resolve(null),
 		readStaticText('/proc/cpuinfo', 'cpuinfo'),
 		readStaticExec('/usr/libexec/lusion-soc', 'soc'),
-		callHostHints().catch(function () { return null; }),
-		readText('/tmp/luci-client-history.json'),
-		fs.exec('/usr/libexec/luci-arp').catch(function () { return null; }),
-		fs.exec('/usr/libexec/lusion-clients').catch(function () { return null; }),
-		fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; })
+		cachedCall('hostHints', 60000, function () { return callHostHints(); }),
+		cachedCall('history', 30000, function () { return readText('/tmp/luci-client-history.json'); }),
+		cachedCall('arp', 10000, function () { return fs.exec('/usr/libexec/luci-arp'); }),
+		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
+		hasVendorTraffic ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -3251,7 +3272,11 @@ return view.extend({
 				}
 			}
 		}
-		poll.add(function () {
+		var refreshing = false;
+		function refresh() {
+			if (refreshing)
+				return Promise.resolve();
+			refreshing = true;
 			return collect().then(function (next) {
 				update(next);
 				if (next.board && next.board.hostname) {
@@ -3268,8 +3293,20 @@ return view.extend({
 						}
 					}
 				}
-			}).catch(function () {});
+			}).catch(function () {}).then(function () {
+				refreshing = false;
+			});
+		}
+		poll.add(function () {
+			/* Do not burn router CPU while the dashboard tab is in the background. */
+			if (document.hidden)
+				return Promise.resolve();
+			return refresh();
 		}, POLL_SECONDS);
+		document.addEventListener('visibilitychange', function () {
+			if (!document.hidden && root.isConnected)
+				refresh();
+		});
 
 		resolveClientIcons(root);
 		return E('div', {}, [ root ]);
