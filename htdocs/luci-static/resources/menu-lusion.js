@@ -1531,6 +1531,11 @@ return baseclass.extend({
 		}
 
 		function openPop(item, group) {
+			/* Only one dock item may be highlighted at a time. */
+			if (openItem && openItem !== item) {
+				openItem.classList.remove('open');
+				openItem.setAttribute('aria-expanded', 'false');
+			}
 			var children = ui.menu.getChildren(group).filter(function (c) { return !c.hidden; });
 
 			while (pop.firstChild)
@@ -1582,8 +1587,10 @@ return baseclass.extend({
 				closePop();
 				return;
 			}
-			if (openItem)
+			if (openItem) {
+				openItem.classList.remove('open');
 				openItem.setAttribute('aria-expanded', 'false');
+			}
 			var gname = item.getAttribute('data-dock-group');
 			var group = self.groups.filter(function (g) { return g.name === gname; })[0];
 			if (!group)
