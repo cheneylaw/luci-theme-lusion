@@ -8,6 +8,20 @@ OUT=$(zte-ponctl 2>/dev/null)
 MODE_RAW=$(echo "$OUT" | sed -n 's/^PON Mode \/ State *: *\([a-z0-9]*\) *->.*/\1/p' | head -n 1)
 STATE=$(echo "$OUT" | sed -n 's/^PON Mode \/ State *: *[a-z0-9]* *-> *\([A-Za-z0-9]*\).*/\1/p' | head -n 1)
 
+# ABI v2 reports tx_laser=0/1 on the Mode / State line (and stage=disabled
+# when the TX laser is switched off). Expose this as a boolean so the UI can
+# show "激光已关闭" instead of a misleading "O1 · 未注册".
+TX_LASER=$(echo "$OUT" | sed -n 's/.*tx_laser=\([01]\).*/\1/p' | head -n 1)
+L_STAGE=$(echo "$OUT" | sed -n 's/.*stage=\([a-z_]*\).*/\1/p' | head -n 1)
+LASER_JSON=''
+if [ "$TX_LASER" = "0" ]; then
+	LASER_JSON=',"laser":false'
+elif [ "$TX_LASER" = "1" ]; then
+	LASER_JSON=',"laser":true'
+elif [ "$L_STAGE" = "disabled" ]; then
+	LASER_JSON=',"laser":false'
+fi
+
 case "$MODE_RAW" in
 	gpon)  MODE="GPON" ;;
 	xgpon) MODE="XGS-PON" ;;
@@ -34,5 +48,5 @@ for pair in RX TX TEMP VCC; do
 	esac
 done
 
-printf '{"present":true,"source":"zte-ponctl","state":"%s","mode":"%s","rx":%s,"tx":%s,"temp":%s,"voltage":%s,"vendor":"ZTE","model":"%s"}\n' \
-	"$STATE" "$MODE" "$RX_J" "$TX_J" "$TEMP_J" "$VCC_J" "$MODEL"
+printf '{"present":true,"source":"zte-ponctl","state":"%s","mode":"%s","rx":%s,"tx":%s,"temp":%s,"voltage":%s,"vendor":"ZTE","model":"%s"%s}\n' \
+	"$STATE" "$MODE" "$RX_J" "$TX_J" "$TEMP_J" "$VCC_J" "$MODEL" "$LASER_JSON"

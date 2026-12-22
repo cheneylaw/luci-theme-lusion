@@ -92,6 +92,11 @@ emit_ponctl() {
 	TX8472=""
 	TEMP8472=""
 	VOLT8472=""
+	TX_LASER=""
+	TX_ENABLED=""
+	LASER_ENABLED=""
+	TX_DISABLE=""
+	TX_DISABLED=""
 
 	case "$OUT" in
 		*'"line"'*|*'"frontend"'*|*'"registration"'*)
@@ -110,6 +115,11 @@ emit_ponctl() {
 			TX8472=$(json_raw "$JSON" tx_power_8472)
 			TEMP8472=$(json_raw "$JSON" temperature_8472)
 			VOLT8472=$(json_raw "$JSON" voltage_8472)
+			TX_LASER=$(json_raw "$JSON" tx_laser)
+			TX_ENABLED=$(json_raw "$JSON" tx_enabled)
+			LASER_ENABLED=$(json_raw "$JSON" laser_enabled)
+			TX_DISABLE=$(json_raw "$JSON" tx_disable)
+			TX_DISABLED=$(json_raw "$JSON" tx_disabled)
 			case "$(printf '%s' "$MODE_RAW" | tr 'A-Z' 'a-z')" in
 				""|none|not|inactive|down|unknown|"not active") MODE_RAW="$CFG_MODE" ;;
 			esac
@@ -133,6 +143,11 @@ emit_ponctl() {
 			TX8472=$(human_raw "$OUT" tx_power_8472)
 			TEMP8472=$(human_raw "$OUT" temperature_8472)
 			VOLT8472=$(human_raw "$OUT" voltage_8472)
+			TX_LASER=$(human_raw "$OUT" tx_laser)
+			TX_ENABLED=$(human_raw "$OUT" tx_enabled)
+			LASER_ENABLED=$(human_raw "$OUT" laser_enabled)
+			TX_DISABLE=$(human_raw "$OUT" tx_disable)
+			TX_DISABLED=$(human_raw "$OUT" tx_disabled)
 			case "$(printf '%s' "$MODE_RAW" | tr 'A-Z' 'a-z')" in
 				""|none|not|inactive|down|unknown|"not active") MODE_RAW="$CFG_MODE" ;;
 			esac
@@ -194,11 +209,31 @@ emit_ponctl() {
 	fi
 	[ -z "$STATE" ] && STATE=$([ -n "$LIFECYCLE" ] && map_lifecycle "$LIFECYCLE" || echo "已连接")
 
+	# Optional TX laser state (Airoha ponctl variants differ); only emit when
+	# the source exposes an unambiguous flag.
+	LS_OFF=0
+	LS_ON=0
+	for v in "$TX_LASER" "$TX_ENABLED" "$LASER_ENABLED"; do
+		case "$(printf '%s' "$v" | tr 'A-Z' 'a-z')" in
+			0|false|off|disabled) LS_OFF=1 ;;
+			1|true|on|enabled|active) LS_ON=1 ;;
+		esac
+	done
+	for v in "$TX_DISABLE" "$TX_DISABLED"; do
+		case "$(printf '%s' "$v" | tr 'A-Z' 'a-z')" in
+			1|true|on|yes) LS_OFF=1 ;;
+			0|false|off|no) LS_ON=1 ;;
+		esac
+	done
+	LASER_JSON=""
+	if [ "$LS_OFF" = "1" ]; then LASER_JSON=',"laser":false'
+	elif [ "$LS_ON" = "1" ]; then LASER_JSON=',"laser":true'; fi
+
 	printf '{"present":true,"source":"ponctl","state":"%s"' "$STATE"
 	[ -n "$MODE" ] && printf ',"mode":"%s"' "$MODE"
-	printf ',"rx":%s,"tx":%s,"temp":%s,"voltage":%s}\n' \
+	printf ',"rx":%s,"tx":%s,"temp":%s,"voltage":%s%s}\n' \
 		"$(fmt_num "$RX_RAW")" "$(fmt_num "$TX_RAW")" \
-		"$(fmt_num "$TEMP_RAW")" "$(fmt_num "$VOLT_RAW")"
+		"$(fmt_num "$TEMP_RAW")" "$(fmt_num "$VOLT_RAW")" "$LASER_JSON"
 	exit 0
 }
 

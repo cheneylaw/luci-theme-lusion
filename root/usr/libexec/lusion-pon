@@ -12,7 +12,7 @@
 #
 # JSON keys (all optional except present):
 #   present (bool), state ("O5"), mode ("XGS-PON"), rx (-18.6 dBm), tx (2.4 dBm),
-#   temp (46 °C), voltage (3.3 V), vendor, model
+#   temp (46 °C), voltage (3.3 V), laser (bool, false = TX laser off), vendor, model
 
 FORCE=$(uci -q get lusion.main.pon 2>/dev/null)
 [ -z "$FORCE" ] && FORCE=auto

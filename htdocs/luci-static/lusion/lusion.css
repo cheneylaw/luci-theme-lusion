@@ -11,6 +11,8 @@
 :root {
 	--ls-accent: #5b7cfa;
 	--ls-accent-2: #8b5cf6;
+	--ls-accent-ink: #3f5ce0;
+	--ls-accent-border: rgba(91, 124, 250, .42);
 	--ls-grad: linear-gradient(135deg, #5b7cfa 0%, #8b5cf6 100%);
 	--ls-amber: #f5a524;
 	--ls-amber-2: #fb923c;
@@ -96,6 +98,8 @@
 	--ls-red: #f87171;
 	--ls-red-bg: rgba(248, 113, 113, .14);
 
+	--ls-accent-ink: #a9b8ff;
+	--ls-accent-border: rgba(124, 147, 255, .48);
 	--ls-bg: #0b0f15;
 	--ls-bg-glow:
 		radial-gradient(1100px 560px at 88% -12%, rgba(91, 124, 250, .22), transparent 62%),
@@ -916,6 +920,7 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 .ls-pill.warn { background: rgba(245, 165, 36, .14); color: #d98b14; }
 .ls-pill.err { background: var(--ls-red-bg); color: var(--ls-red); }
 .ls-pill.info { background: var(--ls-active); color: var(--ls-accent); }
+.ls-pill.off { background: var(--ls-chip-bg); color: var(--ls-text-2); }
 .ls-pill .ls-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 /* KPI row */
@@ -1456,6 +1461,7 @@ body.ls-body .cbi-button {
 	color: var(--ls-text);
 	font-size: 13px;
 	font-weight: 600;
+	line-height: 1.2;
 	box-shadow: none;
 	text-shadow: none;
 	transition: filter .15s ease, background .15s ease, transform .05s ease;
@@ -1483,6 +1489,24 @@ body.ls-body .btn.important:hover {
 	filter: brightness(1.07) saturate(1.05);
 	color: #fff !important;
 	box-shadow: 0 8px 20px rgba(91, 124, 250, .38);
+}
+
+/* Secondary "保存" button next to "保存并应用": the base theme forces a pale
+ * green gradient here while Lusion keeps white text, making it unreadable.
+ * Give it a clear tinted glass treatment instead. */
+body.ls-body .cbi-page-actions .cbi-button-apply + .cbi-button-save,
+body.ls-body .cbi-page-actions .cbi-button-negative + .cbi-button-save {
+	background: var(--ls-active);
+	border-color: var(--ls-accent-border);
+	color: var(--ls-accent-ink) !important;
+	box-shadow: none;
+}
+body.ls-body .cbi-page-actions .cbi-button-apply + .cbi-button-save:hover,
+body.ls-body .cbi-page-actions .cbi-button-negative + .cbi-button-save:hover {
+	background: var(--ls-active);
+	filter: brightness(1.05);
+	color: var(--ls-accent-ink) !important;
+	box-shadow: 0 4px 12px rgba(91, 124, 250, .16);
 }
 body.ls-body .btn:disabled:hover,
 body.ls-body .cbi-button:disabled:hover,
@@ -1521,6 +1545,35 @@ body.ls-body .table .th {
 body.ls-body .table .td,
 body.ls-body .table .th { padding: 10px 12px; color: var(--ls-text); }
 body.ls-body .tr:hover { background: var(--ls-hover); }
+/* Standard status/overview leases table: keep inline action buttons compact
+ * and vertically aligned with the row text (base theme stretches them via
+ * flex: 1 1 4em inside the action cell). */
+body.ls-body .table .td.cbi-section-actions {
+	vertical-align: middle;
+	text-align: center;
+}
+body.ls-body .td.cbi-section-actions > div {
+	gap: 2px !important;
+	align-items: center;
+}
+body.ls-body .td.cbi-section-actions > div > *,
+body.ls-body .td.cbi-section-actions > form > * {
+	flex: 0 0 auto !important;
+}
+body.ls-body .td.cbi-section-actions .btn,
+body.ls-body .td.cbi-section-actions .cbi-button {
+	flex: 0 0 auto !important;
+	min-height: 30px;
+	padding: 4px 11px;
+	border-radius: 8px;
+	font-size: 12px;
+	line-height: 1.25;
+	box-shadow: 0 3px 10px rgba(91, 124, 250, .24);
+}
+body.ls-body .td.cbi-section-actions .btn:hover,
+body.ls-body .td.cbi-section-actions .cbi-button:hover {
+	box-shadow: 0 5px 14px rgba(91, 124, 250, .32);
+}
 
 body.ls-body .tabs,
 body.ls-body .cbi-tabmenu {

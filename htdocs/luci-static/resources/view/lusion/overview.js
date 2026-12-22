@@ -2144,6 +2144,18 @@ function ponCell(k, v, cls, barCls, widthPct) {
 		'<i class="ls-pon-bar ' + barCls + '" style="width:' + w.toFixed(0) + '%"></i></div>';
 }
 
+function ponLaserOff(p) {
+	if (!p) return false;
+	if (p.laser === false || p.laser === 0 || p.laser === '0' ||
+		typeof p.laser === 'string' && /^(off|disabled)$/i.test(p.laser))
+		return true;
+	if (p.laser_off === true || p.tx_disable === true || p.tx_disabled === true ||
+		p.tx_enabled === false || p.tx_enabled === 0 || p.tx_enabled === '0' ||
+		p.tx_laser === 0 || p.tx_laser === '0' || p.tx_laser === false)
+		return true;
+	return typeof p.state === 'string' && /激光已关闭|laser\s*(off|disabled)|tx\s*(off|disabled)/i.test(p.state);
+}
+
 function ponBody(p, twoRow) {
 	if (!p) return '';
 	var rx = p.rx != null ? Number(p.rx) : null;
@@ -2151,10 +2163,13 @@ function ponBody(p, twoRow) {
 	var loss = (rx != null && tx != null) ? tx - rx : null;
 	var rxCls = rx == null ? '' : (rx > -25 ? 'ok' : rx > -28 ? 'warn' : 'err');
 	var fmtN = function (v, unit, d) { return v == null || isNaN(v) ? '--' : Number(v).toFixed(d) + ' ' + unit; };
+	var laserOff = ponLaserOff(p);
 	var stateTxt = String(p.state || '已连接');
 	var okState = /^(o5|up|online|已注册|已连接)$/i.test(stateTxt);
 	var stateLabel = stateTxt;
-	if (/^o[1-5]$/i.test(stateLabel)) stateLabel += okState ? ' · 已注册' : ' · 未注册';
+	if (laserOff) stateLabel = '激光已关闭';
+	else if (/^o[1-5]$/i.test(stateLabel)) stateLabel += okState ? ' · 已注册' : ' · 未注册';
+	var stateCls = laserOff ? 'off' : (okState ? 'ok' : 'warn');
 
 	var rxW = rx == null ? 30 : rx >= -20 ? 100 : rx >= -23 ? 86 : rx >= -26 ? 70 : rx >= -28 ? 54 : 38;
 	var txW = tx == null ? 30 : Math.max(30, Math.min(100, tx / 5 * 100));
@@ -2164,7 +2179,7 @@ function ponBody(p, twoRow) {
 
 	return '<div class="ls-card-head">' +
 		'<div class="ls-card-title"><span class="ls-ico">' + ICON.pon + '</span>PON 光模块' +
-		'<span class="ls-pill ' + (okState ? 'ok' : 'warn') + '"><i class="ls-dot"></i>' + esc(stateLabel) + '</span></div>' +
+		'<span class="ls-pill ' + stateCls + '"' + (laserOff ? ' title="PON 光模块发射激光已关闭"' : '') + '><i class="ls-dot"></i>' + esc(stateLabel) + '</span></div>' +
 		'<div class="ls-card-tools">' + cardToggle('pon') + '</div>' +
 		'</div>' +
 		'<div class="ls-card-body">' +
@@ -2318,7 +2333,8 @@ function portTooltipHtml(dev, d) {
 	var isPon = /^pon/i.test(dev);
 	var up = portIsUp(dev, d);
 	var label = portLabel(dev);
-	var stateTxt = (isPon && d.pon && d.pon.state) ? d.pon.state : (up ? '已连接' : '未连接');
+	var ponLaserOffFlag = isPon && ponLaserOff(d.pon);
+	var stateTxt = ponLaserOffFlag ? '激光已关闭' : ((isPon && d.pon && d.pon.state) ? d.pon.state : (up ? '已连接' : '未连接'));
 	var link = parseLinkSpeed(di.speed);
 	var speedTxt = link ? (link.speed + (link.duplex ? ' · ' + link.duplex : '')) : (isPon ? ((d.pon && d.pon.mode) || 'PON 光口') : '—');
 
