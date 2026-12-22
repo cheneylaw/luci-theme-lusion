@@ -15,9 +15,15 @@
 		lusion_js_v = lusion_version + '-' + js_st.mtime;
 
 	let lusion_res_v = lusion_version;
+	let lusion_res_mtime = 0;
 	const menu_st = stat('/www/luci-static/resources/menu-lusion.js');
+	const view_st = stat('/www/luci-static/resources/view/lusion/overview.js');
 	if (menu_st?.mtime)
-		lusion_res_v += '-' + menu_st.mtime;
+		lusion_res_mtime = menu_st.mtime;
+	if (view_st?.mtime && view_st.mtime > lusion_res_mtime)
+		lusion_res_mtime = view_st.mtime;
+	if (lusion_res_mtime)
+		lusion_res_v += '-' + lusion_res_mtime;
 -%}
 
 		{% if (!blank_page): %}
