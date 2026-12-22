@@ -149,7 +149,11 @@ fi
 
 if [ "$USE_OPKG" = 1 ]; then
 	if [ -n "$VER" ]; then
-		IPK_URL="https://github.com/${REPO}/releases/download/${TAG}/${PKG}_${VER}-1_all.ipk"
+		case "$VER" in
+			*-r[0-9]*) PKG_VER="${VER%-r*}"; PKG_REL="${VER##*-r}" ;;
+			*) PKG_VER="$VER"; PKG_REL="1" ;;
+		esac
+		IPK_URL="https://github.com/${REPO}/releases/download/${TAG}/${PKG}_${PKG_VER}-${PKG_REL}_all.ipk"
 	else
 		IPK_URL="https://github.com/${REPO}/releases/latest/download/${PKG}_latest_all.ipk"
 	fi
