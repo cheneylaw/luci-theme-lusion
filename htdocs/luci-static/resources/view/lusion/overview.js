@@ -2698,6 +2698,18 @@ function ifaceGateway(i) {
 	return (i['ipv4-address'] && i['ipv4-address'][0] && i['ipv4-address'][0].gateway) || '';
 }
 
+function ifaceDefaultRoute(i) {
+	if (!i) return false;
+	if (i.defaultroute) return true;
+	if (Array.isArray(i.route)) {
+		for (var k = 0; k < i.route.length; k++) {
+			var r = i.route[k];
+			if (r && r.target === '0.0.0.0' && Number(r.mask) === 0 && r.nexthop) return true;
+		}
+	}
+	return !!ifaceGateway(i);
+}
+
 function lanIface(d) {
 	var list = (d && d.ifaces) || [];
 	var lan = list.filter(function (i) { return i && i.interface === 'lan'; })[0];
@@ -2722,6 +2734,7 @@ function pathUplinks(d) {
 		dev: m.l3_device || m.device || '',
 		ip: firstAddr(m, 'ipv4-address'),
 		gw: ifaceGateway(m),
+		defaultRoute: ifaceDefaultRoute(m),
 		rx: d.rx,
 		tx: d.tx
 	});
@@ -2745,11 +2758,26 @@ function pathUplinks(d) {
 			dev: dev,
 			ip: ip,
 			gw: ifaceGateway(i),
+			defaultRoute: ifaceDefaultRoute(i),
 			rx: pr ? pr.rx : null,
 			tx: pr ? pr.tx : null
 		});
 	});
 	return out.slice(0, 3);
+}
+
+/* physical ports carrying an uplink line */
+function pathUplinkPorts(d, up) {
+	var out = [];
+	if (!d || !up) return out;
+	var map = portUplinkMap(d);
+	Object.keys(map).forEach(function (port) {
+		var names = map[port] || [];
+		if (up.iface && names.indexOf(up.iface) >= 0) { out.push(port); return; }
+		if (up.dev && port === String(up.dev).replace(/\.\d{1,4}$/, '')) out.push(port);
+	});
+	if (!out.length && up.dev && !/^(br-|ppp|pppoe|wg|tun|tap|lo)/i.test(up.dev)) out.push(up.dev);
+	return out;
 }
 
 /* LAN/IPTV networks that are up (not internet lines) */
@@ -2972,17 +3000,25 @@ function pathRatesMap(d) {
 }
 
 function pathNodeHtml(o) {
+	var tags = (o.tags || []).slice();
+	if (o.tag) tags.unshift(o.tag);
+	var kick = (o.kicker || tags.length)
+		? '<span class="ls-path-tags">' +
+			(o.kicker ? '<span class="ls-path-kicker">' + esc(o.kicker) + '</span>' : '') +
+			tags.map(function (t) { return '<span class="ls-path-tag">' + esc(t) + '</span>'; }).join('') +
+		'</span>'
+		: '';
 	return '<div class="ls-path-node' + (o.cls ? ' ' + o.cls : '') + '">' +
 		(o.icon ? '<span class="ls-path-ico">' + o.icon + '</span>' : '') +
 		'<div class="ls-path-info">' +
-			(o.kicker ? '<span class="ls-path-kicker">' + esc(o.kicker) + '</span>' : '') +
+			kick +
 			'<strong class="ls-path-title">' + esc(o.title) + '</strong>' +
 			(o.sub ? '<span class="ls-path-sub" title="' + esc(o.sub) + '">' + esc(o.sub) + '</span>' : '') +
 			(o.meta ? '<span class="ls-path-meta">' + o.meta + '</span>' : '') +
 		'</div></div>';
 }
 
-function pathWiredBranchHtml(ports, d) {
+function pathWiredBranchHtml(ports, d, uplinkMap) {
 	var totalHosts = (ports.unmapped && ports.unmapped.length) || 0;
 	ports.forEach(function (p) { totalHosts += p.total || 0; });
 	var head = pathNodeHtml({
@@ -2994,6 +3030,7 @@ function pathWiredBranchHtml(ports, d) {
 		var di = d.devices && d.devices[p.port];
 		var link = di ? parseLinkSpeed(di.speed) : null;
 		var speed = link ? shortLinkSpeed(link.speed) : '';
+		var ul = (uplinkMap && (uplinkMap[p.port] || uplinkMap[String(p.port).toLowerCase()])) || [];
 		var subParts = [speed, (p.total || 0) + ' 台'];
 		var tip = portLabel(p.port) + ' · ' + p.total + ' 台' +
 			(p.list.length ? '\n' + p.list.slice(0, 12).map(function (h) { return h.name + (h.ip ? ' · ' + h.ip : ''); }).join('\n') : '');
@@ -3003,7 +3040,9 @@ function pathWiredBranchHtml(ports, d) {
 		return '<div class="ls-path-child ls-path-port" title="' + esc(tip) + '">' +
 			'<span class="ls-path-ico sm">' + portIcon(p.port) + '</span>' +
 			'<div class="ls-path-info">' +
-				'<div class="ls-path-row"><strong class="ls-path-title">' + esc(portLabel(p.port)) + '</strong><span class="ls-path-sub">' + esc(subParts.filter(Boolean).join(' · ')) + '</span></div>' +
+				'<div class="ls-path-row"><strong class="ls-path-title">' + esc(portLabel(p.port)) + '</strong>' +
+				(ul.length ? '<span class="ls-path-tag uplink" title="上行链路：' + esc(ul.join(' / ')) + '">上行链路</span>' : '') +
+				'<span class="ls-path-sub">' + esc(subParts.filter(Boolean).join(' · ')) + '</span></div>' +
 				'<div class="ls-path-rates small"><span class="ls-path-rate down" data-pv="port-rx-' + esc(p.port) + '">↓ --</span><span class="ls-path-rate up" data-pv="port-tx-' + esc(p.port) + '">↑ --</span></div>' +
 				(dots ? '<span class="ls-path-dots">' + dots + '</span>' : '') +
 			'</div></div>';
@@ -3034,22 +3073,29 @@ function pathHtml(d) {
 	if (ups.length > 1) {
 		extraHtml = '<div class="ls-path-extra"><span class="ls-path-extra-title">其他线路</span>' + ups.slice(1).map(function (u, i) {
 			return '<div class="ls-path-extra-line">' +
-				'<div class="ls-path-extra-head"><span class="k">' + esc(String(u.iface || 'WAN').toUpperCase()) + '</span><span class="ip mono">' + esc(u.ip || '--') + '</span></div>' +
+				'<div class="ls-path-extra-head"><span class="k">' + esc(String(u.iface || 'WAN').toUpperCase()) + '</span>' +
+				(u.defaultRoute ? '<span class="ls-path-tag">默认路由</span>' : '') +
+				'<span class="ip mono">' + esc(u.ip || '--') + '</span></div>' +
 				'<div class="ls-path-rates small"><span class="ls-path-rate down" data-pv="extra-rx-' + i + '">↓ --</span><span class="ls-path-rate up" data-pv="extra-tx-' + i + '">↑ --</span></div>' +
 				'</div>';
 		}).join('') + '</div>';
 	}
 	var gwCol = '<div class="ls-path-gws">' +
-		pathNodeHtml({ cls: 'ls-path-gw', icon: ICON.globe, kicker: gwKicker, title: gwTitle, sub: gwSub }) +
+		pathNodeHtml({ cls: 'ls-path-gw', icon: ICON.globe, kicker: gwKicker, tag: m.defaultRoute ? '默认路由' : '', title: gwTitle, sub: gwSub }) +
 		extraHtml + '</div>';
-	var linkDev = m.dev || m.iface || '--';
+	var uplinkPorts = pathUplinkPorts(d, m);
+	var linkPortLabels = uplinkPorts.map(portLabel);
+	var linkDev = linkPortLabels.length ? linkPortLabels.join(' / ') : (m.dev || m.iface || '--');
 	var ldev = (d.main && d.main.device) || m.dev;
 	var ls = d.devices && d.devices[ldev] ? parseLinkSpeed(d.devices[ldev].speed) : null;
 	var linkMeta = [linkDev, proto, ls ? shortLinkSpeed(ls.speed) : ''].filter(Boolean).join(' · ');
+	var linkBadge = linkPortLabels.length
+		? '<span class="ls-path-tag uplink" title="上行链路：' + esc(linkDev) + '（' + esc(m.dev || m.iface || '') + '）">上行链路</span>'
+		: '';
 	var linkHtml = '<div class="ls-path-link">' +
 		'<div class="ls-path-rates"><span class="ls-path-rate down" data-pv="link-rx">↓ --</span><span class="ls-path-rate up" data-pv="link-tx">↑ --</span></div>' +
 		'<div class="ls-path-wire"><i></i></div>' +
-		'<div class="ls-path-link-meta" title="' + esc(linkMeta) + '">' + esc(linkMeta) + '</div>' +
+		'<div class="ls-path-link-meta" title="' + esc((linkPortLabels.length ? '上行链路 · ' : '') + linkMeta) + '">' + linkBadge + '<span class="ls-path-link-text">' + esc(linkMeta) + '</span></div>' +
 		'</div>';
 	var routerNode = pathNodeHtml({
 		cls: 'ls-path-router', icon: ICON.router, kicker: '本机', title: title,
@@ -3059,6 +3105,7 @@ function pathHtml(d) {
 	var branches = '';
 	var hasWifi = !!(d.wifi && d.wifi.length);
 	var ports = pathWiredInfo(d);
+	var uplinksByPort = portUplinkMap(d);
 	if (hasWifi) {
 		d.wifi.forEach(function (w) {
 			var nodes = (Array.isArray(w.nodes) && w.nodes.length) ? w.nodes : [{ ssid: w.ssid || '隐藏网络', stations: w.stations || 0 }];
@@ -3075,7 +3122,7 @@ function pathHtml(d) {
 			}).join('');
 			branches += '<div class="ls-path-branch">' + head + '<div class="ls-path-children">' + kids + '</div></div>';
 		});
-		if (ports.length) branches += pathWiredBranchHtml(ports, d);
+		if (ports.length) branches += pathWiredBranchHtml(ports, d, uplinksByPort);
 	} else {
 		var nets = pathNetworks(d);
 		var lanTotal = (ports.unmapped && ports.unmapped.length) || 0;
@@ -3093,7 +3140,7 @@ function pathHtml(d) {
 				kicker: n.label === 'IPTV' ? '二层桥接' : (n.proto || '接口').toUpperCase(), title: titleTxt, sub: sub, meta: meta
 			}) + '</div>';
 		});
-		if (ports.length) branches += pathWiredBranchHtml(ports, d);
+		if (ports.length) branches += pathWiredBranchHtml(ports, d, uplinksByPort);
 	}
 	if (!branches) branches = '<div class="ls-path-empty">未发现可展示的网络接口</div>';
 	return '<div class="ls-path">' + gwCol + linkHtml + routerNode + '<div class="ls-path-branches">' + branches + '</div></div>';
@@ -3127,6 +3174,8 @@ function pathKey(d) {
 		parts.push('wu:' + ports.unmapped.map(function (h) { return h.mac + ':' + h.name + ':' + h.ip; }).join(','));
 	}
 	if (ports.length || (ports.unmapped && ports.unmapped.length)) parts.push('wired');
+	var upmap = portUplinkMap(d);
+	parts.push('upl:' + Object.keys(upmap).sort().map(function (k) { return k + '=' + upmap[k].join(','); }).join(';'));
 	return parts.join('\n');
 }
 

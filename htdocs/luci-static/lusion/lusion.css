@@ -2688,7 +2688,10 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-path-ico.sm svg { width: 14px; height: 14px; }
 .ls-path-gw .ls-path-ico { color: #3b82f6; background: rgba(59, 130, 246, .11); }
 .ls-path-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.ls-path-kicker { font-size: 10px; line-height: 1.35; letter-spacing: .35px; font-weight: 700; color: var(--ls-text-3); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-path-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ls-path-kicker { font-size: 10px; line-height: 1.35; letter-spacing: .35px; font-weight: 700; color: var(--ls-text-3); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ls-path-tag { display: inline-flex; align-items: center; flex: none; padding: 1px 6px; border-radius: 999px; border: 1px solid rgba(91, 124, 250, .28); background: var(--ls-active); color: var(--ls-accent); font-size: 9px; line-height: 1.35; font-weight: 700; white-space: nowrap; }
+.ls-path-tag.uplink { border-color: rgba(34, 197, 94, .35); background: var(--ls-green-bg); color: var(--ls-green); }
 .ls-path-title { font-size: 13px; line-height: 1.4; font-weight: 700; color: var(--ls-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-path-sub { font-size: 11px; line-height: 1.4; color: var(--ls-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-path-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 10.5px; line-height: 1.4; color: var(--ls-text-3); font-variant-numeric: tabular-nums; }
@@ -2696,7 +2699,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-path-rates.small { font-size: 10px; gap: 6px; font-weight: 600; }
 .ls-path-rate.down { color: var(--ls-amber); }
 .ls-path-rate.up { color: var(--ls-cyan); }
-.ls-path-row { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.ls-path-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 7px; min-width: 0; }
 .ls-path-row .ls-path-sub { min-width: 0; }
 .ls-path-extra { display: flex; flex-direction: column; gap: 5px; padding: 7px 11px; border: 1px dashed var(--ls-line); border-radius: 10px; background: var(--ls-card-2); min-width: 0; }
 .ls-path-extra-title { font-size: 10px; font-weight: 700; color: var(--ls-text-3); letter-spacing: .3px; }
@@ -2708,7 +2711,8 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-path-wire { position: relative; width: 100%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--ls-line), var(--ls-accent)); }
 .ls-path-wire::after { content: ''; position: absolute; right: -1px; top: 50%; width: 5px; height: 5px; border-top: 2px solid var(--ls-accent); border-right: 2px solid var(--ls-accent); transform: translateY(-50%) rotate(45deg); }
 .ls-path-wire > i { position: absolute; left: 38%; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--ls-accent); transform: translate(-50%, -50%); box-shadow: 0 0 0 3px var(--ls-active); }
-.ls-path-link-meta { max-width: 100%; font-size: 10px; line-height: 1.35; color: var(--ls-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ls-path-link-meta { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 5px; max-width: 100%; min-width: 0; font-size: 10px; line-height: 1.35; color: var(--ls-text-3); font-variant-numeric: tabular-nums; }
+.ls-path-link-text { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-path-branches { position: relative; display: flex; flex-direction: column; gap: 10px; padding-left: 26px; min-width: 0; }
 .ls-path-branches::before { content: ''; position: absolute; left: 7px; top: 20px; bottom: 20px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, transparent, var(--ls-line) 9%, var(--ls-line) 91%, transparent); }
 .ls-path-branches::after { content: ''; position: absolute; left: -14px; top: 50%; width: 21px; height: 2px; background: linear-gradient(90deg, var(--ls-accent), var(--ls-line)); }
