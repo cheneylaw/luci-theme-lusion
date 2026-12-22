@@ -124,6 +124,9 @@
 				],
 				"/usr/libexec/lusion-update": [
 					"exec"
+				],
+				"/usr/libexec/lusion-device-names": [
+					"exec"
 				]
 			},
 			"uci": [
@@ -140,7 +143,12 @@
 			},
 			"uci": [
 				"luci"
-			]
+			],
+			"file": {
+				"/usr/libexec/lusion-device-names": [
+					"exec"
+				]
+			}
 		}
 	}
 }

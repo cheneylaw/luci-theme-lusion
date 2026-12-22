@@ -51,6 +51,13 @@ var ICON = {
 	refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>',
 	wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5a13 13 0 0 1 17 0"/><path d="M6.5 12.8a8.7 8.7 0 0 1 11 0"/><path d="M9.5 16a4.2 4.2 0 0 1 5 0"/><circle cx="12" cy="19" r=".9" fill="currentColor" stroke="none"/></svg>',
 	chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+	edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>',
+	close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+	copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+	mac: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h.01M11 9h.01M15 9h.01M19 9h.01M7 15h10"/></svg>',
+	camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="12" rx="2.5"/><path d="M8 7l1.5-2.5h5L16 7"/><circle cx="12" cy="13" r="3.4"/></svg>',
+	speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="14" rx="3"/><circle cx="12" cy="13" r="3"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>',
+	tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 20h8M12 17v3"/></svg>',
 	logo: '<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-hero" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-hero)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>'
 };
 
@@ -604,6 +611,8 @@ var state = {
 	clientPorts: {},
 	wiredHosts: [],
 	clientTraffic: {},
+	deviceNames: {},
+	detail: null,
 	collapsed: (function () {
 		try {
 			var v = JSON.parse(localStorage.getItem(CARD_KEY) || '[]');
@@ -1370,6 +1379,445 @@ function clientConnInfo(mac, d) {
 	return { txt: '—', sub: '', icon: ICON.ethernet, title: '未检测到在线连接' };
 }
 
+/* ---------- client detail modal / mobile sheet ---------- */
+
+var DEVICE_NAME_MAX = 24;
+var detailNoticeTimer = null;
+
+function encodeNameToken(name) {
+	var bin = '';
+	try {
+		var bytes = new TextEncoder().encode(String(name));
+		for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+	} catch (e) {
+		bin = unescape(encodeURIComponent(String(name)));
+	}
+	return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeNameToken(tok) {
+	try {
+		var b64 = String(tok || '').replace(/-/g, '+').replace(/_/g, '/');
+		while (b64.length % 4) b64 += '=';
+		var bin = atob(b64);
+		if (window.TextDecoder) {
+			var bytes = new Uint8Array(bin.length);
+			for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+			return new TextDecoder('utf-8').decode(bytes);
+		}
+		return decodeURIComponent(escape(bin));
+	} catch (e) { return ''; }
+}
+
+function parseDeviceNames(stdout) {
+	var out = {};
+	String(stdout || '').split(/\n/).forEach(function (line) {
+		var f = line.replace(/\r$/, '').trim().split(/\s+/);
+		if (f.length !== 2) return;
+		var mac = f[0].toUpperCase();
+		if (!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) return;
+		var name = decodeNameToken(f[1]);
+		if (name) out[mac] = name;
+	});
+	return out;
+}
+
+function loadDeviceNames() {
+	return fs.exec('/usr/libexec/lusion-device-names').catch(function () { return null; }).then(function (res) {
+		state.deviceNames = (res && res.code === 0) ? parseDeviceNames(res.stdout) : {};
+		return state.deviceNames;
+	});
+}
+
+function deviceAlias(mac) {
+	var k = String(mac || '').toUpperCase();
+	return (state.deviceNames && state.deviceNames[k]) || '';
+}
+
+function clientDisplayName(c) {
+	var alias = c && c.macaddr ? deviceAlias(c.macaddr) : '';
+	return alias || (c && c.hostname) || '未知设备';
+}
+
+function deviceNameLength(s) {
+	try { return Array.from(String(s || '')).length; } catch (e) { return String(s || '').length; }
+}
+
+function trimDeviceName(s) {
+	return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '').replace(/\s+/g, ' ');
+}
+
+function clientDetailEditNote(draft) {
+	var c = state.detail && state.detail.client;
+	var trimmed = trimDeviceName(draft);
+	if (trimmed)
+		return '保存后列表与详情会优先显示备注名「' + trimmed + '」；留空保存将恢复原主机名。';
+	return '备注名留空，保存后将恢复显示原主机名「' + ((c && c.hostname) || '未知设备') + '」。';
+}
+
+function clientDetailIcon(c) {
+	var mac = String((c && c.macaddr) || '').toUpperCase();
+	var kind = hostKindFromName(((c && c.hostname) || '') + ' ' + deviceAlias(mac));
+	if (kind === 'camera') return ICON.camera;
+	if (kind === 'speaker') return ICON.speaker;
+	if (kind === 'tv') return ICON.tv;
+	return ICON.device;
+}
+
+function copyText(text) {
+	if (navigator.clipboard && window.isSecureContext)
+		return navigator.clipboard.writeText(text);
+	return new Promise(function (resolve, reject) {
+		var ta = document.createElement('textarea');
+		ta.value = text;
+		ta.setAttribute('readonly', '');
+		ta.style.position = 'fixed';
+		ta.style.top = '-1000px';
+		ta.style.opacity = '0';
+		document.body.appendChild(ta);
+		ta.select();
+		try {
+			var ok = document.execCommand('copy');
+			document.body.removeChild(ta);
+			if (ok) resolve(); else reject(new Error('copy failed'));
+		} catch (e) {
+			document.body.removeChild(ta);
+			reject(e);
+		}
+	});
+}
+
+function clientDetailInnerHtml() {
+	var dt = state.detail;
+	if (!dt || !dt.client) return '';
+	var c = dt.client;
+	var d = state.d || {};
+	var online = !!c.online;
+	var alias = c.macaddr ? deviceAlias(c.macaddr) : '';
+	var name = clientDisplayName(c);
+	var ip = pickClientIp(c);
+	var mac = String(c.macaddr || '').toUpperCase();
+	var conn = clientConnInfo(mac, d);
+	var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
+	if (!online && conn.txt === '—') connTxt = '离线';
+	var tr = c.traffic || trafficForMac(mac, d);
+	var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
+	var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
+	var rdown = fmtRate(down), rup = fmtRate(up);
+	var totalDown = tr ? fmtBytes(Number(tr.total_download) || 0) : '--';
+	var totalUp = tr ? fmtBytes(Number(tr.total_upload) || 0) : '--';
+	var editing = !!dt.editing;
+	var draft = String(dt.draft || '');
+	var infoIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+
+	var head;
+	if (editing) {
+		head = '<div class="ls-cd-head-text">' +
+			'<div class="ls-cd-edit">' +
+				'<div class="ls-cd-input-wrap">' +
+					'<input type="text" class="ls-cd-input" id="ls-cd-input" maxlength="' + DEVICE_NAME_MAX + '" autocomplete="off" spellcheck="false" placeholder="输入设备备注名" aria-label="设备备注名" value="' + esc(draft) + '"' + (dt.busy ? ' disabled' : '') + '>' +
+					'<button type="button" class="ls-cd-clear' + (draft ? '' : ' is-hidden') + '" data-cd-action="clear" aria-label="清空">×</button>' +
+				'</div>' +
+				'<div class="ls-cd-edit-help">' +
+					'<span>' + (mac ? '<button type="button" class="ls-cd-link" data-cd-action="restore">恢复默认名称</button> · ' : '') + '原主机名 ' + esc(c.hostname || '无') + '</span>' +
+					'<span class="ls-cd-count" id="ls-cd-count">' + deviceNameLength(draft) + ' / ' + DEVICE_NAME_MAX + '</span>' +
+				'</div>' +
+			'</div>' +
+		'</div>';
+	} else {
+		head = '<div class="ls-cd-head-text">' +
+			'<div class="ls-cd-title-row">' +
+				'<h3 class="ls-cd-title" id="ls-cd-title">' + esc(name) + '</h3>' +
+				(mac ? '<button type="button" class="ls-cd-pen" data-cd-action="edit" title="修改备注名" aria-label="修改备注名">' + ICON.edit + '</button>' : '') +
+				'<span class="ls-cd-status' + (online ? '' : ' is-off') + '"><i></i>' + (online ? '在线' : '离线') + '</span>' +
+			'</div>' +
+			'<div class="ls-cd-sub">原主机名 <b>' + esc(c.hostname || '未知') + '</b></div>' +
+		'</div>';
+	}
+
+	var noteTxt = editing
+		? clientDetailEditNote(draft)
+		: '备注名只保存在 Lusion 主题的客户端列表与详情中，不会修改路由器的 DHCP 主机名。';
+
+	var msg = '';
+	if (dt.error)
+		msg = '<div class="ls-cd-msg is-error" role="alert">' + ICON.close + '<span>' + esc(dt.error) + '</span></div>';
+	else if (dt.notice)
+		msg = '<div class="ls-cd-msg is-ok" role="status">✓<span>' + esc(dt.notice) + '</span></div>';
+
+	var copyVal = editing ? mac : (ip || mac);
+	var copyLabel = editing ? '复制 MAC' : (ip ? '复制 IP' : '复制 MAC');
+	var footLeft = copyVal
+		? '<button type="button" class="ls-cd-copy" data-cd-action="copy" data-cd-copy="' + esc(copyVal) + '">' + ICON.copy + '<span>' + copyLabel + '</span></button>'
+		: '';
+	var footRight = editing
+		? '<button type="button" class="ls-cd-btn" data-cd-action="cancel"' + (dt.busy ? ' disabled' : '') + '>取消</button>' +
+		  '<button type="button" class="ls-cd-btn is-primary" data-cd-action="save"' + (dt.busy ? ' disabled' : '') + '>' + (dt.busy ? '保存中…' : '保存备注') + '</button>'
+		: '<button type="button" class="ls-cd-btn" data-cd-action="close">关闭</button>' +
+		  '<button type="button" class="ls-cd-btn is-primary" data-cd-action="edit"' + (mac ? '' : ' disabled title="该设备没有 MAC 地址"') + '>' + ICON.edit + '修改备注名</button>';
+
+	return '<div class="ls-cd-grab" aria-hidden="true"></div>' +
+		'<div class="ls-cd-head">' +
+			'<span class="ls-cd-icon">' + clientDetailIcon(c) + '</span>' +
+			head +
+			'<button type="button" class="ls-cd-close" data-cd-action="close" aria-label="关闭">' + ICON.close + '</button>' +
+		'</div>' +
+		'<div class="ls-cd-sec-label">设备信息</div>' +
+		'<div class="ls-cd-grid">' +
+			'<div class="ls-cd-tile"><span class="k">' + ICON.globe + 'IP 地址</span><span class="v mono">' + esc(ip || '--') + '</span></div>' +
+			'<div class="ls-cd-tile"><span class="k">' + ICON.mac + 'MAC 地址</span><span class="v mono">' + esc(mac || '--') + '</span></div>' +
+			'<div class="ls-cd-tile"><span class="k">' + conn.icon + '连接方式</span><span class="v">' + esc(connTxt) + '</span></div>' +
+			'<div class="ls-cd-tile"><span class="k">' + ICON.pulse + '实时速率</span><span class="v"><span class="down">↓ ' + rdown.v + ' ' + rdown.u + '</span> <small>·</small> <span class="up">↑ ' + rup.v + ' ' + rup.u + '</span></span></div>' +
+		'</div>' +
+		'<div class="ls-cd-sec-label">累计流量</div>' +
+		'<div class="ls-cd-stats">' +
+			'<div class="ls-cd-stat"><span class="arrow down">' + ICON.down + '</span><span class="txt"><span>累计下载</span><strong>' + esc(totalDown) + '</strong></span></div>' +
+			'<div class="ls-cd-stat"><span class="arrow up">' + ICON.up + '</span><span class="txt"><span>累计上传</span><strong>' + esc(totalUp) + '</strong></span></div>' +
+		'</div>' +
+		msg +
+		'<div class="ls-cd-note">' + infoIco + '<span id="ls-cd-note-text">' + esc(noteTxt) + '</span></div>' +
+		'<div class="ls-cd-foot">' +
+			'<div class="ls-cd-foot-left">' + footLeft + '</div>' +
+			'<div class="ls-cd-foot-right">' + footRight + '</div>' +
+		'</div>';
+}
+
+function renderClientDetail(force) {
+	var overlay = document.getElementById('ls-client-detail');
+	if (!overlay || overlay.hidden || !state.detail) return;
+	if (state.detail.editing && !force) return;
+	var panel = overlay.querySelector('.ls-cd-panel');
+	if (panel) panel.innerHTML = clientDetailInnerHtml();
+}
+
+function focusDetailInput() {
+	setTimeout(function () {
+		var inp = document.getElementById('ls-cd-input');
+		if (!inp || !state.detail || !state.detail.editing) return;
+		inp.focus();
+		try {
+			var n = inp.value.length;
+			inp.setSelectionRange(n, n);
+		} catch (e) {}
+	}, 30);
+}
+
+function refreshClientsListDom() {
+	var root = state.root;
+	if (!root || !state.d) return;
+	var el = root.querySelector('#ls-clients-body');
+	if (!el) return;
+	var st = el.scrollTop;
+	if (setHtmlCached(el, clientsBody(state.d))) {
+		resolveClientIcons(el);
+		if (st) el.scrollTop = st;
+	}
+}
+
+function setDetailDraft(value) {
+	if (!state.detail) return;
+	state.detail.draft = value;
+	state.detail.error = '';
+	var overlay = document.getElementById('ls-client-detail');
+	var inp = document.getElementById('ls-cd-input');
+	if (inp) {
+		inp.value = value;
+		inp.focus();
+		try { inp.setSelectionRange(value.length, value.length); } catch (e) {}
+	}
+	if (overlay) {
+		var cnt = overlay.querySelector('#ls-cd-count');
+		if (cnt) cnt.textContent = deviceNameLength(value) + ' / ' + DEVICE_NAME_MAX;
+		var clr = overlay.querySelector('.ls-cd-clear');
+		if (clr) clr.classList.toggle('is-hidden', !value);
+		var note = overlay.querySelector('#ls-cd-note-text');
+		if (note && state.detail.editing) note.textContent = clientDetailEditNote(value);
+	}
+}
+
+function startDetailEdit() {
+	if (!state.detail || !state.detail.mac) return;
+	state.detail.editing = true;
+	state.detail.draft = deviceAlias(state.detail.mac);
+	state.detail.error = '';
+	state.detail.notice = '';
+	renderClientDetail(true);
+	focusDetailInput();
+}
+
+function cancelDetailEdit() {
+	if (!state.detail || state.detail.busy) return;
+	state.detail.editing = false;
+	state.detail.draft = '';
+	state.detail.error = '';
+	state.detail.notice = '';
+	renderClientDetail(true);
+}
+
+function saveClientDetailAlias() {
+	var dt = state.detail;
+	if (!dt || dt.busy || !dt.mac) return;
+	var inp = document.getElementById('ls-cd-input');
+	var val = trimDeviceName(inp ? inp.value : dt.draft);
+	if (deviceNameLength(val) > DEVICE_NAME_MAX) {
+		dt.error = '备注名最多 ' + DEVICE_NAME_MAX + ' 个字符';
+		renderClientDetail(true);
+		focusDetailInput();
+		return;
+	}
+	dt.draft = val;
+	dt.busy = true;
+	dt.error = '';
+	dt.notice = '';
+	if (inp) inp.disabled = true;
+	var saveBtn = document.querySelector('#ls-client-detail [data-cd-action="save"]');
+	if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
+	var cancelBtn = document.querySelector('#ls-client-detail [data-cd-action="cancel"]');
+	if (cancelBtn) cancelBtn.disabled = true;
+	var args = val ? [ 'set', dt.mac, encodeNameToken(val) ] : [ 'del', dt.mac ];
+	fs.exec('/usr/libexec/lusion-device-names', args).then(function (res) {
+		if (!res || res.code !== 0)
+			throw new Error((res && res.stderr ? String(res.stderr).trim() : '') || '写入失败');
+		if (val) state.deviceNames[dt.mac] = val;
+		else delete state.deviceNames[dt.mac];
+		dt.busy = false;
+		dt.editing = false;
+		dt.draft = '';
+		dt.error = '';
+		dt.notice = val ? '备注名已保存' : '已恢复默认主机名';
+		refreshClientsListDom();
+		renderClientDetail(true);
+		var cur = dt;
+		setTimeout(function () {
+			if (state.detail === cur && !cur.editing && cur.notice) {
+				cur.notice = '';
+				renderClientDetail(true);
+			}
+		}, 2200);
+	}).catch(function (err) {
+		dt.busy = false;
+		var msg = err && err.message ? err.message : '';
+		if (msg.indexOf('Error:') === 0) msg = msg.slice(6).trim();
+		dt.error = '保存失败：' + (msg || '请稍后重试');
+		renderClientDetail(true);
+		focusDetailInput();
+	});
+}
+
+function closeClientDetail() {
+	var overlay = document.getElementById('ls-client-detail');
+	document.body.classList.remove('ls-cd-open');
+	if (overlay) overlay.classList.remove('is-open');
+	state.detail = null;
+	setTimeout(function () {
+		if (!state.detail && overlay) overlay.hidden = true;
+	}, 230);
+}
+
+function openClientDetail(key) {
+	var d = state.d;
+	var list = (d && Array.isArray(d.clients)) ? d.clients : [];
+	var c = list.filter(function (x) { return x.key === key; })[0];
+	if (!c) return;
+	var overlay = ensureClientDetailOverlay();
+	state.detail = {
+		key: c.key,
+		mac: String(c.macaddr || '').toUpperCase(),
+		client: c,
+		editing: false,
+		draft: '',
+		busy: false,
+		error: '',
+		notice: ''
+	};
+	overlay.hidden = false;
+	renderClientDetail(true);
+	void overlay.offsetWidth;
+	overlay.classList.add('is-open');
+	document.body.classList.add('ls-cd-open');
+}
+
+function syncClientDetail(d) {
+	if (!state.detail) return;
+	var list = (d && Array.isArray(d.clients)) ? d.clients : [];
+	var found = list.filter(function (x) { return x.key === state.detail.key; })[0];
+	if (found) {
+		state.detail.client = found;
+		state.detail.mac = String(found.macaddr || '').toUpperCase();
+	}
+	if (!state.detail.editing && !state.detail.busy)
+		renderClientDetail();
+}
+
+function ensureClientDetailOverlay() {
+	var overlay = document.getElementById('ls-client-detail');
+	if (overlay) return overlay;
+	overlay = document.createElement('div');
+	overlay.id = 'ls-client-detail';
+	overlay.className = 'ls-cd-overlay';
+	overlay.hidden = true;
+	overlay.innerHTML = '<div class="ls-cd-panel" role="dialog" aria-modal="true" aria-labelledby="ls-cd-title"></div>';
+	document.body.appendChild(overlay);
+
+	overlay.addEventListener('click', function (ev) {
+		if (!state.detail) return;
+		if (ev.target === overlay) { closeClientDetail(); return; }
+		var btn = ev.target.closest ? ev.target.closest('[data-cd-action]') : null;
+		if (!btn) return;
+		var act = btn.getAttribute('data-cd-action');
+		if (act === 'close') closeClientDetail();
+		else if (act === 'edit') startDetailEdit();
+		else if (act === 'cancel') cancelDetailEdit();
+		else if (act === 'clear' || act === 'restore') setDetailDraft('');
+		else if (act === 'save') saveClientDetailAlias();
+		else if (act === 'copy') {
+			var text = btn.getAttribute('data-cd-copy') || '';
+			if (!text) return;
+			copyText(text).then(function () {
+				var lbl = btn.querySelector('span');
+				if (!lbl) return;
+				var old = lbl.textContent;
+				lbl.textContent = '已复制';
+				setTimeout(function () { lbl.textContent = old; }, 1200);
+			}).catch(function () {});
+		}
+	});
+
+	overlay.addEventListener('input', function (ev) {
+		if (!ev.target || ev.target.id !== 'ls-cd-input' || !state.detail) return;
+		var v = ev.target.value;
+		state.detail.draft = v;
+		state.detail.error = '';
+		var cnt = overlay.querySelector('#ls-cd-count');
+		if (cnt) cnt.textContent = deviceNameLength(v) + ' / ' + DEVICE_NAME_MAX;
+		var clr = overlay.querySelector('.ls-cd-clear');
+		if (clr) clr.classList.toggle('is-hidden', !v);
+		var note = overlay.querySelector('#ls-cd-note-text');
+		if (note) note.textContent = clientDetailEditNote(v);
+	});
+
+	overlay.addEventListener('keydown', function (ev) {
+		if (!state.detail) return;
+		if (ev.key === 'Enter' && ev.target && ev.target.id === 'ls-cd-input') {
+			if (ev.isComposing) return;
+			ev.preventDefault();
+			saveClientDetailAlias();
+		}
+	});
+
+	document.addEventListener('keydown', function (ev) {
+		if (ev.key !== 'Escape' || !state.detail) return;
+		if (state.detail.editing && !state.detail.busy) {
+			ev.preventDefault();
+			cancelDetailEdit();
+		} else if (!state.detail.busy) {
+			ev.preventDefault();
+			closeClientDetail();
+		}
+	});
+	return overlay;
+}
+
 function clientOnlineCount(d) {
 	var n = 0;
 	var list = (d && Array.isArray(d.clients)) ? d.clients : [];
@@ -1391,7 +1839,8 @@ function clientsBody(d) {
 	var body = rows.map(function (c, idx) {
 		var ip = pickClientIp(c);
 		var mac = c.macaddr || '';
-		var name = c.hostname || '未知设备';
+		var name = clientDisplayName(c);
+		var alias = mac ? deviceAlias(mac) : '';
 		var letter = String(name).replace(/[^A-Za-z0-9\u4e00-\u9fa5]/g, '').charAt(0) || '?';
 		var ic = hostIconCache[String(mac).toUpperCase()];
 		var conn = clientConnInfo(mac, d);
@@ -1406,9 +1855,9 @@ function clientsBody(d) {
 			connTxt = '离线';
 			connTitle = '当前离线';
 		}
-		var title = name + ' · ' + (mac || '无 MAC') + ' · ' + (c.online ? '在线' : '离线');
+		var title = name + (alias && c.hostname && alias !== c.hostname ? '（原 ' + c.hostname + '）' : '') + ' · ' + (mac || '无 MAC') + ' · ' + (c.online ? '在线' : '离线');
 
-		return '<div class="ls-crow' + (c.online ? '' : ' offline') + '" title="' + esc(title) + '">' +
+		return '<div class="ls-crow ls-crow-click' + (c.online ? '' : ' offline') + '" title="' + esc(title) + '" role="button" tabindex="0" data-client-key="' + esc(c.key) + '" aria-label="查看设备详情：' + esc(name) + '">' +
 			'<div class="ls-crow-dev">' +
 			'<span class="ls-avatar a' + (idx % 5 + 1) + (ic ? ' has-oui' : '') + '" data-mac="' + esc(mac) + '" data-hostname="' + esc(c.hostname || '') + '"' + (ic ? ' data-icon-done="1" title="' + esc(ic.title || '') + '"' : '') + '>' +
 			(ic ? avatarIconMarkup(ic) : '<span class="ls-avatar-letter">' + esc(letter) + '</span>') + '</span>' +
@@ -2444,7 +2893,8 @@ return view.extend({
 	load: function () {
 		return Promise.all([
 			uci.load('lusion').catch(function () {}),
-			collect()
+			collect(),
+			loadDeviceNames()
 		]).then(function (r) { return r[1]; });
 	},
 
@@ -2453,6 +2903,7 @@ return view.extend({
 		var root = document.createElement('div');
 		root.className = 'ls-dash';
 		root.id = 'ls-dash';
+		state.root = root;
 
 		var protoTxt = d.main && d.main.proto ? String(d.main.proto).toUpperCase() : '--';
 		var wifi = d.wifi || [];
@@ -2605,6 +3056,11 @@ return view.extend({
 
 		/* collapse buttons + traffic range tabs */
 		root.addEventListener('click', function (ev) {
+			var crow = ev.target.closest ? ev.target.closest('.ls-crow[data-client-key]') : null;
+			if (crow && !ev.target.closest('.ls-copy')) {
+				openClientDetail(crow.getAttribute('data-client-key'));
+				return;
+			}
 			var rbtn = ev.target.closest ? ev.target.closest('[data-range]') : null;
 			if (rbtn) {
 				var rg = rbtn.getAttribute('data-range');
@@ -2640,6 +3096,14 @@ return view.extend({
 			}
 		});
 
+		root.addEventListener('keydown', function (ev) {
+			if (ev.key !== 'Enter' && ev.key !== ' ') return;
+			var crow = ev.target && ev.target.closest ? ev.target.closest('.ls-crow[data-client-key]') : null;
+			if (!crow || ev.target !== crow) return;
+			ev.preventDefault();
+			openClientDetail(crow.getAttribute('data-client-key'));
+		});
+
 		/* live updates */
 		function update(next) {
 			var $ = function (id) { return root.querySelector('#' + id); };
@@ -2668,6 +3132,7 @@ return view.extend({
 				el.innerHTML = '<i class="ls-dot"></i>' + esc(next.main && next.main.proto ? String(next.main.proto).toUpperCase() : '--');
 			}
 			state.d = next;
+			syncClientDetail(next);
 			updatePath(root, next);
 			if ((el = $('ls-ports-body')) && setHtmlCached(el, portList(next))) refreshPortTip();
 
