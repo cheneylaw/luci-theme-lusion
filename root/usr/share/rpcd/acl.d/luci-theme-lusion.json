@@ -121,6 +121,9 @@
 				],
 				"/usr/libexec/lusion-nat": [
 					"exec"
+				],
+				"/usr/libexec/lusion-update": [
+					"exec"
 				]
 			},
 			"uci": [

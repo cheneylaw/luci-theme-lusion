@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.1.6**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.1.7**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -18,6 +18,7 @@
 | **WiFi 模块自适应** | 固件存在 WiFi 时首页自动新增 WiFi 卡片（2.4G / 5G 频段、SSID、信道与频宽、在线终端数），点击频段行直达对应无线设置；PON 卡片同时改为 8 栏两行三列布局；无 WiFi 设备保持原 PON 全宽单行布局 |
 | **PC 侧栏** | 悬浮毛玻璃圆角侧栏（248px），平铺列出固件菜单树里的全部分组，默认全部展开，点击分组标题折叠 / 展开二级菜单（状态持久化）；带面包屑顶栏与胶囊语言切换 |
 | **移动端** | 顶部「菜单」胶囊按钮 → 滑出毛玻璃分组面板（可展开二级菜单）；底部 dock 栏**按固件实际菜单元数据动态生成**（主页 + 固件分组，固件没有「服务」「VPN」分组时自动不显示） |
+| **在线更新** | 侧栏 / 移动端顶栏显示主题版本号，后台自动检查 GitHub 最新 Release；有新版本时显示 `↑` 提示，点击弹出液态玻璃更新弹窗（移动端底部抽屉），展示版本对比、更新内容（超过 5 行可滚动）、实时进度与后台更新状态，支持校验 SHA256 后自动安装 |
 | **深浅主题** | 靛蓝 `#5b7cfa` → 紫罗兰 `#8b5cf6` 强调色；`auto / light / dark` 三态切换；数据语义色：橙=下载、青=上传、绿=正常 |
 | **登录页** | 全屏渐变壁纸 + 居中毛玻璃卡片，支持切换壁纸、密码显隐、深浅切换 |
 | **原生控件适配** | 基于 LuCI 官方结构（bootstrap 兼容层），常规设置页、表单、表格、弹窗均为 Lusion 风格 |
@@ -91,13 +92,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.1.6-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.1.7-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.6-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.7-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.1.6.tar.gz -C /
+tar -xzf lusion-files-v0.1.7.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -208,6 +209,8 @@ luci-theme-lusion/
 │   ├── etc/uci-defaults/85_luci-theme-lusion  # 首次安装：注册并启用主题
 │   ├── usr/libexec/lusion-pon                 # PON 探测脚本
 │   ├── usr/libexec/lusion-wifi                # WiFi 状态探测脚本
+│   ├── usr/libexec/lusion-update              # 主题在线更新脚本（检查 / 下载 / 校验 / 安装）
+│   ├── usr/libexec/lusion-update-json         # GitHub Release JSON 解析（ucode）
 │   ├── usr/share/luci/menu.d/luci-theme-lusion.json      # 隐藏入口 admin/lusion/overview
 │   ├── usr/share/rpcd/acl.d/luci-theme-lusion.json       # 首页所需 ubus / file 权限
 │   ├── usr/share/lusion/version               # 当前版本号
@@ -225,14 +228,14 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 发布新版本流程：
 
-1. 修改 `root/usr/share/lusion/version` 与 `Makefile` 中的 `PKG_VERSION`（按里程碑设定版本号，例如 `0.1.6`）；
+1. 修改 `root/usr/share/lusion/version` 与 `Makefile` 中的 `PKG_VERSION`（按里程碑设定版本号，例如 `0.1.7`）；
 2. 打 tag 并推送，GitHub Actions（如有）或本地 `./scripts/build-ipk.py` 生成产物后上传到 Release（需上传带版本号的 `.ipk` / `.apk` / `lusion-files-*.tar.gz`，以及对应的 `*_latest_*` 文件名和 `SHA256SUMS`）。
 
 ---
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.6**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.7**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -298,6 +301,14 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
 
+### v0.1.7
+- 新增：PC 侧栏左上角版本号旁 / 移动端顶栏新增主题更新检查，后台自动对比 GitHub 仓库最新 Release 版本
+- 新增：发现新版本时显示 `↑ vX.Y.Z`（移动端为版本胶囊上的 `↑`），点击打开液态玻璃更新弹窗（移动端底部抽屉），展示当前版本 / 最新版本 / 更新内容
+- 新增：更新内容超过 5 行时固定高度并显示滚动条，可滚动查看完整更新日志
+- 新增：支持立即更新与后台更新，展示下载 / 校验 / 安装三阶段进度条、实时速度与剩余时间；后台更新不阻塞页面操作，顶部胶囊显示进度环，底部显示悬浮进度条（可随时「查看」）
+- 新增：更新包下载后校验 Release 的 `SHA256SUMS`，通过后调用本机 `apk` / `opkg` 静默安装并刷新缓存，完成后提示刷新页面生效；无 WAN 设备检查失败时给出明确提示
+- 新增：`/usr/libexec/lusion-update` 与 `/usr/libexec/lusion-update-json` 辅助脚本，更新任务在路由器后台运行，关闭弹窗或刷新页面不会中断
+
 ### v0.1.6
 - 新增：首页「网络路径」拓扑卡片（WAN → 路由 → 终端/设备节点，展示连接类型与在线终端数）
 - 新增：首页「NAT 类型」探测（STUN，按 WAN 地址缓存）与基于 `lusion-temp` 的 SoC 温度采集
@@ -335,8 +346,10 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.1.6）
+## 📝 当前版本说明（v0.1.7）
 
+- 在线更新会自动访问 GitHub Releases API（`api.github.com`）检查最新版本，并从 Release 下载对应的 `.apk` / `.ipk` 资产；需要路由器能够访问 GitHub，无外网或无法解析域名时会提示检查网络；
+- 更新内容区域最大高度约 5 行，超过后可滚动查看；
 - 首页流量图 15 分钟窗口为实时采样曲线，今日 / 7 天范围使用浏览器本地按分钟累计的历史采样；NAT 类型仅在 WAN 在线时通过 STUN 异步探测，无 WAN 时显示 `--`；
 - 已在 OpenWrt 23.05+ / ImmortalWrt 24.10 的 ucode LuCI 架构下编写，尚未覆盖 18.06 / 19.07（Lua LuCI）；
 - 需要 `luci-base`（提供 ucode 模板引擎与 LuCI JS 运行时）；

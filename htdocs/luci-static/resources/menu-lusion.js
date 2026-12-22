@@ -3,6 +3,7 @@
 'require ui';
 'require rpc';
 'require uci';
+'require fs';
 
 /*
  * Lusion — LuCI glue (sidebar, mobile dock, mobile menu panel, tab bar, crumbs)
@@ -159,6 +160,1189 @@ function firstUrl(node, parts) {
 	return null;
 }
 
+var LusionUpdater = (function () {
+	'use strict';
+
+	var API = '/usr/libexec/lusion-update';
+	var CACHE_KEY = 'lusion-update-check-v1';
+	var CACHE_TTL = 20 * 60 * 1000;
+	var POLL_MS = 900;
+	var RING_LEN = 43.98;
+
+	var fs = null;
+	var triggers = [];
+	var pageVersion = '';
+	var els = null;
+	var overlayTimer = null;
+	var toastTimer = null;
+	var lastFocus = null;
+
+	var state = {
+		check: null,
+		checkPending: null,
+		status: null,
+		modalOpen: false,
+		modalView: '',
+		minimized: true,
+		pollTimer: null,
+		pollBusy: false,
+		pollFails: 0,
+		lastBytes: 0,
+		lastBytesAt: 0,
+		speed: 0,
+		actionsKey: ''
+	};
+
+	var ICONS = {
+		upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
+		refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>',
+		error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9v4.5M12 17h.01"/></svg>',
+		done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16.2 9"/></svg>',
+		download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0-4-4m4 4 4-4"/><path d="M4 20h16"/></svg>'
+	};
+
+	function clamp(n, a, b) {
+		n = Number(n);
+		if (isNaN(n)) n = 0;
+		return Math.max(a, Math.min(b, n));
+	}
+
+	function fmtBytes(n) {
+		n = Number(n) || 0;
+		if (n >= 1048576) return (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB';
+		if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
+		return n + ' B';
+	}
+
+	function fmtSpeed(bps) {
+		bps = Number(bps) || 0;
+		if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+		if (bps >= 1024) return (bps / 1024).toFixed(0) + ' KB/s';
+		return bps.toFixed(0) + ' B/s';
+	}
+
+	function fmtEta(sec) {
+		sec = Math.max(0, Math.round(sec));
+		if (sec >= 60) return Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒';
+		return sec + ' 秒';
+	}
+
+	function fmtDate(iso) {
+		if (!iso) return '';
+		var d = new Date(iso);
+		if (isNaN(d.getTime())) return '';
+		var m = String(d.getMonth() + 1);
+		var day = String(d.getDate());
+		if (m.length < 2) m = '0' + m;
+		if (day.length < 2) day = '0' + day;
+		return d.getFullYear() + '-' + m + '-' + day + ' 发布';
+	}
+
+	function isRunning(st) {
+		return !!st && (st.state === 'running' || st.state === 'queued');
+	}
+
+	function isFresh(st, sec) {
+		if (!st.updated_at) return true;
+		return (Date.now() / 1000 - Number(st.updated_at)) < sec;
+	}
+
+	function errorText(code) {
+		switch (code) {
+		case 'network': return '无法连接 GitHub，请检查路由器网络后重试';
+		case 'parse':
+		case 'bad_response': return '仓库返回的数据异常，请稍后重试';
+		case 'checksum': return '更新包完整性校验失败，已停止安装';
+		case 'download': return '更新包下载失败，请检查网络后重试';
+		case 'install': return '安装更新包失败，当前版本保持不变';
+		case 'version': return '版本号格式无效';
+		case 'pkgmgr': return '未检测到可用的主题包管理器（apk / opkg）';
+		case 'worker': return '更新进程意外中断，请重新尝试';
+		default: return '更新过程中出现异常，请稍后重试';
+		}
+	}
+
+	function stageLabel(st) {
+		if (st.state === 'queued' || st.stage === 'queued') return '正在准备更新';
+		if (st.stage === 'download') return '正在下载更新包';
+		if (st.stage === 'verify') return '正在校验更新包完整性';
+		if (st.stage === 'install') return '正在安装更新';
+		if (st.stage === 'cleanup') return '正在应用并清理缓存';
+		if (st.state === 'done') return '更新完成';
+		return '正在处理';
+	}
+
+	function parseNotes(body) {
+		var lines = String(body || '').replace(/\r/g, '').split('\n');
+		var items = [];
+		var count = 0;
+		function clean(s) {
+			return s
+				.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+				.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+				.replace(/\*\*([^*]+)\*\*/g, '$1')
+				.replace(/`([^`]+)`/g, '$1')
+				.replace(/^\s*[-*+•]\s+/, '')
+				.trim();
+		}
+		for (var i = 0; i < lines.length; i++) {
+			var line = lines[i].trim();
+			if (!line) continue;
+			if (/^[-*_]{3,}$/.test(line)) continue;
+			var hm = line.match(/^#{1,6}\s+(.*)$/);
+			if (hm) {
+				var ht = clean(hm[1]);
+				if (ht) items.push({ text: ht, head: true });
+				continue;
+			}
+			var bm = line.match(/^(?:[-*+•]|\d+[.)])\s+(.*)$/);
+			var text = clean(bm ? bm[1] : line);
+			if (!text) continue;
+			items.push({ text: text, head: false });
+			count++;
+		}
+		if (!items.length)
+			items.push({ text: '稳定性与体验优化', head: false });
+		return { items: items, count: count || items.length };
+	}
+
+	function readCache() {
+		try {
+			var raw = localStorage.getItem(CACHE_KEY);
+			if (!raw) return null;
+			var obj = JSON.parse(raw);
+			if (!obj || !obj.data || (Date.now() - obj.t) > CACHE_TTL) return null;
+			if (obj.data.current !== pageVersion) return null;
+			return obj.data;
+		} catch (e) {
+			return null;
+		}
+	}
+
+	function writeCache(data) {
+		try {
+			localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data: data }));
+		} catch (e) {}
+	}
+
+	function exec(args) {
+		if (!fs || !fs.exec)
+			return Promise.reject(new Error('fs-unavailable'));
+		return fs.exec(API, args).then(function (res) {
+			var txt = res && res.stdout ? String(res.stdout).trim() : '';
+			if (!txt) throw new Error('empty-response');
+			return JSON.parse(txt);
+		});
+	}
+
+	function setText(el, txt) {
+		if (el && el.textContent !== txt) el.textContent = txt;
+	}
+
+	function hideAll() {
+		if (!els) return;
+		els.vers.hidden = true;
+		els.notesWrap.hidden = true;
+		els.progressWrap.hidden = true;
+		els.msg.hidden = true;
+		els.actions.hidden = false;
+		els.panel.classList.remove('is-done');
+	}
+
+	function showMsg(html, type, spinner) {
+		els.msg.hidden = false;
+		els.msg.className = 'ls-upd-msg' + (type ? ' is-' + type : '');
+		els.msg.innerHTML = '';
+		if (spinner) {
+			var sp = document.createElement('span');
+			sp.className = 'ls-upd-spinner';
+			els.msg.appendChild(sp);
+		}
+		var tx = document.createElement('span');
+		tx.textContent = html;
+		els.msg.appendChild(tx);
+	}
+
+	function setIcon(name) {
+		els.icon.innerHTML = ICONS[name] || ICONS.upload;
+	}
+
+	function setActions(opts) {
+		opts = opts || {};
+		var key = JSON.stringify(opts);
+		if (state.actionsKey === key) return;
+		state.actionsKey = key;
+		els.actions.innerHTML = '';
+		var secItems = opts.sec || [];
+		var primary = opts.primary || null;
+
+		function buildButton(it) {
+			var b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'ls-upd-btn' + (it.cls ? ' ' + it.cls : '');
+			b.setAttribute('data-upd-act', it.act || 'close');
+			if (it.disabled) b.disabled = true;
+			if (it.title) b.title = it.title;
+			if (it.mobileLabel) {
+				var d = document.createElement('span');
+				d.className = 'ls-upd-label-desktop';
+				d.textContent = it.label;
+				var m = document.createElement('span');
+				m.className = 'ls-upd-label-mobile';
+				m.textContent = it.mobileLabel;
+				b.appendChild(d);
+				b.appendChild(m);
+			} else {
+				b.textContent = it.label;
+			}
+			return b;
+		}
+
+		if (secItems.length) {
+			var sec = document.createElement('div');
+			sec.className = 'ls-upd-sec';
+			for (var i = 0; i < secItems.length; i++)
+				sec.appendChild(buildButton(secItems[i]));
+			els.actions.appendChild(sec);
+		}
+		if (primary)
+			els.actions.appendChild(buildButton(primary));
+		els.actions.hidden = !(secItems.length || primary);
+	}
+
+	function renderNotes(body) {
+		var parsed = parseNotes(body);
+		els.notes.innerHTML = '';
+		for (var i = 0; i < parsed.items.length; i++) {
+			var it = parsed.items[i];
+			var div = document.createElement('div');
+			div.className = 'ls-upd-note' + (it.head ? ' is-head' : '');
+			div.textContent = it.text;
+			els.notes.appendChild(div);
+		}
+		setText(els.count, parsed.count + ' 项更新');
+		els.notesWrap.hidden = false;
+		els.notes.scrollTop = 0;
+		requestAnimationFrame(updateNotesScroll);
+	}
+
+	function updateNotesScroll() {
+		if (!els || !els.notes || !els.notesBar || !els.notesThumb) return;
+		var el = els.notes;
+		var sh = el.scrollHeight;
+		var ch = el.clientHeight;
+		if (sh <= ch + 1) {
+			els.notesBar.classList.remove('is-on');
+			return;
+		}
+		els.notesBar.classList.add('is-on');
+		var trackH = ch;
+		var thumbH = Math.max(26, Math.round(trackH * ch / sh));
+		var maxTop = trackH - thumbH;
+		var maxScroll = sh - ch;
+		var top = maxScroll > 0 ? Math.round(el.scrollTop / maxScroll * maxTop) : 0;
+		els.notesThumb.style.height = thumbH + 'px';
+		els.notesThumb.style.transform = 'translateY(' + top + 'px)';
+	}
+
+	function setVersions(cur, latest, curMeta, latestMeta, isNew) {
+		els.vers.hidden = false;
+		setText(els.cur, 'v' + cur);
+		setText(els.curMeta, curMeta || '当前已安装');
+		setText(els.latest, 'v' + latest);
+		setText(els.latestMeta, latestMeta || '');
+		els.newBadge.hidden = !isNew;
+	}
+
+	function updateProgressDom(st) {
+		var info = progressInfo(st);
+		els.progressWrap.hidden = false;
+		setText(els.stageLabel, info.label);
+		setText(els.pct, Math.round(info.pct) + '%');
+		els.barFill.style.width = clamp(info.pct, 0, 100) + '%';
+		els.bar.classList.toggle('is-done', st.state === 'done');
+		els.panel.classList.toggle('is-done', st.state === 'done');
+
+		// Speed calculation for the download phase
+		if (st.stage === 'download' && st.state === 'running') {
+			var now = Date.now();
+			var bytes = Number(st.bytes) || 0;
+			if (bytes < state.lastBytes) {
+				state.lastBytes = 0;
+				state.lastBytesAt = 0;
+				state.speed = 0;
+			}
+			if (state.lastBytesAt && now > state.lastBytesAt) {
+				var inst = (bytes - state.lastBytes) * 1000 / (now - state.lastBytesAt);
+				if (inst >= 0)
+					state.speed = state.speed ? (state.speed * 0.55 + inst * 0.45) : inst;
+			}
+			state.lastBytes = bytes;
+			state.lastBytesAt = now;
+		} else {
+			state.speed = 0;
+		}
+
+		var left = '', right = '';
+		var bytes = Number(st.bytes) || 0;
+		var total = Number(st.total) || 0;
+		var speed = state.speed || 0;
+		if (st.state === 'queued' || st.stage === 'queued') {
+			left = '正在启动后台更新进程…';
+			right = '';
+		} else if (st.stage === 'download') {
+			left = total > 0 ? (fmtBytes(bytes) + ' / ' + fmtBytes(total)) : (bytes > 0 ? ('已下载 ' + fmtBytes(bytes)) : '正在连接下载服务器…');
+			if (speed > 0) {
+				right = fmtSpeed(speed);
+				if (total > bytes) right += ' · 剩余 ' + fmtEta((total - bytes) / speed);
+			} else {
+				right = '下载中…';
+			}
+		} else if (st.stage === 'verify') {
+			left = '正在校验 SHA256 完整性';
+			right = '校验通过后才会安装';
+		} else if (st.stage === 'install') {
+			left = '正在写入主题文件';
+			right = '请勿断开设备电源';
+		} else if (st.stage === 'cleanup') {
+			left = '正在刷新 LuCI 缓存';
+			right = '即将完成';
+		} else if (st.state === 'done') {
+			left = '已更新至 v' + (st.version || pageVersion);
+			right = '刷新页面后生效';
+		} else if (st.state === 'error') {
+			left = errorText(st.error);
+			right = '';
+		}
+		setText(els.progLeft, left);
+		setText(els.progRight, right);
+
+		var step = info.step;
+		for (var i = 0; i < els.steps.length; i++) {
+			var el = els.steps[i];
+			var dot = el.querySelector('.ls-upd-step-dot');
+			el.classList.remove('is-active', 'is-done', 'is-error');
+			if (st.state === 'done') {
+				el.classList.add('is-done');
+				dot.textContent = '✓';
+			} else if (st.state === 'error') {
+				if (i < step) {
+					el.classList.add('is-done');
+					dot.textContent = '✓';
+				} else if (i === step) {
+					el.classList.add('is-error');
+					dot.textContent = '!';
+				} else {
+					dot.textContent = String(i + 1);
+				}
+			} else {
+				if (i < step) {
+					el.classList.add('is-done');
+					dot.textContent = '✓';
+				} else if (i === step) {
+					el.classList.add('is-active');
+					dot.textContent = String(i + 1);
+				} else {
+					dot.textContent = String(i + 1);
+				}
+			}
+		}
+		updateRing(info.pct);
+	}
+
+	function progressInfo(st) {
+		var p = clamp(st.progress, 0, 100);
+		var step = -1;
+		if (st.state === 'done') {
+			step = 3;
+			p = 100;
+		} else if (st.state === 'error') {
+			if (p >= 86) step = 2;
+			else if (p >= 78) step = 1;
+			else step = 0;
+			p = clamp(p, 0, 100);
+		} else if (st.stage === 'queued' || st.state === 'queued') {
+			step = -1;
+			p = clamp(p, 0, 2);
+		} else if (st.stage === 'download') {
+			step = 0;
+			p = clamp(p, 2, 74);
+		} else if (st.stage === 'verify') {
+			step = 1;
+			p = clamp(p, 76, 82);
+		} else if (st.stage === 'install') {
+			step = 2;
+			p = clamp(p, 84, 94);
+		} else if (st.stage === 'cleanup') {
+			step = 2;
+			p = clamp(p, 95, 99);
+		}
+		return { pct: p, step: step, label: stageLabel(st) };
+	}
+
+	function updateRing(pct) {
+		var off = RING_LEN * (1 - clamp(pct, 0, 100) / 100);
+		var nodes = document.querySelectorAll('.ls-ver-ring-fg, .ls-upd-toast-ring .fg');
+		for (var i = 0; i < nodes.length; i++) {
+			nodes[i].style.strokeDashoffset = String(off);
+		}
+	}
+
+	function updateProgressActions(st) {
+		var installing = st.stage === 'install' || st.stage === 'cleanup';
+		var cancelIt = installing
+			? { label: '正在安装', act: 'cancel', disabled: true, title: '安装阶段无法取消，请等待完成' }
+			: { label: '取消更新', act: 'cancel' };
+		setActions({
+			sec: [
+				{ label: '后台更新', act: 'background' },
+				cancelIt
+			]
+		});
+	}
+
+	function renderProgressModal(st) {
+		state.modalView = 'progress';
+		hideAll();
+		setIcon('download');
+		setText(els.title, '正在更新主题');
+		setText(els.sub, '更新在后台进行，关闭弹窗不会中断');
+		setVersions(pageVersion, st.version || pageVersion, '当前已安装', '正在更新…', false);
+		els.progressWrap.hidden = false;
+		updateProgressActions(st);
+		updateProgressDom(st);
+	}
+
+	function renderDone(st) {
+		state.modalView = 'done';
+		hideAll();
+		setIcon('done');
+		setText(els.title, '更新完成');
+		setText(els.sub, 'Lusion 已更新至 v' + st.version + '，刷新页面后生效');
+		setVersions(pageVersion, st.version, '当前已安装', '更新完成', false);
+		showMsg('更新包已校验并安装完成，点击「立即刷新」加载新版本界面。', 'ok', false);
+		state.actionsKey = '';
+		setActions({
+			sec: [{ label: '稍后', act: 'close' }],
+			primary: { label: '立即刷新', act: 'reload', cls: 'is-primary' }
+		});
+	}
+
+	function renderUpdateError(st) {
+		state.modalView = 'update-error';
+		hideAll();
+		setIcon('error');
+		setText(els.title, '更新失败');
+		setText(els.sub, '更新未完成，当前版本保持不变');
+		setVersions(pageVersion, st.version || pageVersion, '当前已安装', '更新未完成', false);
+		showMsg('原因：' + errorText(st.error) + '。', 'error', false);
+		state.actionsKey = '';
+		setActions({
+			sec: [{ label: '关闭', act: 'close' }],
+			primary: { label: '重试更新', act: 'start', cls: 'is-primary' }
+		});
+	}
+
+	function renderAvailable(data) {
+		state.modalView = 'available';
+		hideAll();
+		setIcon('upload');
+		setText(els.title, '发现新版本');
+		setText(els.sub, 'Lusion 主题更新已就绪，可立即升级');
+		setVersions(data.current || pageVersion, data.latest, '当前已安装', fmtDate(data.published_at) || '最新稳定版', true);
+		renderNotes(data.notes);
+		state.actionsKey = '';
+		setActions({
+			sec: [
+				{ label: '后台更新', act: 'background' },
+				{ label: '取消', mobileLabel: '暂不更新', act: 'close' }
+			],
+			primary: { label: '立即更新', act: 'start', cls: 'is-primary' }
+		});
+	}
+
+	function renderLatest(data) {
+		state.modalView = 'latest';
+		hideAll();
+		setIcon('done');
+		setText(els.title, '已是最新版本');
+		setText(els.sub, 'Lusion 主题已是最新稳定版');
+		setVersions(data.current || pageVersion, data.latest || pageVersion, '当前已安装', fmtDate(data.published_at) || '最新稳定版', false);
+		showMsg((data.latest && data.latest === (data.current || pageVersion))
+			? '当前版本已是最新，无需更新。'
+			: '当前已安装版本不低于仓库最新版本。', 'ok', false);
+		state.actionsKey = '';
+		setActions({
+			sec: [{ label: '重新检查', act: 'recheck' }],
+			primary: { label: '关闭', act: 'close', cls: 'is-primary' }
+		});
+	}
+
+	function renderChecking() {
+		state.modalView = 'checking';
+		hideAll();
+		setIcon('refresh');
+		setText(els.title, '检查更新');
+		setText(els.sub, '正在获取 GitHub 仓库最新版本信息…');
+		showMsg('正在连接 GitHub 仓库（api.github.com）…', '', true);
+		state.actionsKey = '';
+		setActions({
+			sec: [{ label: '取消', act: 'close' }]
+		});
+	}
+
+	function renderCheckError() {
+		state.modalView = 'check-error';
+		hideAll();
+		setIcon('error');
+		setText(els.title, '检查更新失败');
+		setText(els.sub, '暂时无法获取仓库最新版本');
+		showMsg('请确认路由器已连接互联网并可访问 GitHub（api.github.com），然后重试。', 'error', false);
+		state.actionsKey = '';
+		setActions({
+			sec: [{ label: '关闭', act: 'close' }],
+			primary: { label: '重试', act: 'recheck', cls: 'is-primary' }
+		});
+	}
+
+	function renderByCheck(data) {
+		if (!data || !data.ok)
+			renderCheckError();
+		else if (data.has_update)
+			renderAvailable(data);
+		else
+			renderLatest(data);
+	}
+
+	function updateTriggersUpdating(st) {
+		var pct = clamp(st.progress, 0, 100);
+		for (var i = 0; i < triggers.length; i++) {
+			var t = triggers[i];
+			if (t.classList.contains('ls-ver-update')) {
+				t.hidden = true;
+				continue;
+			}
+			t.setAttribute('data-state', 'updating');
+			t.title = '正在更新主题 ' + Math.round(pct) + '%';
+			t.setAttribute('aria-label', '正在更新主题 ' + Math.round(pct) + '%');
+			var pctEl = t.querySelector('.ls-ver-pct');
+			if (pctEl) pctEl.textContent = Math.round(pct) + '%';
+		}
+		updateRing(pct);
+	}
+
+	function updateTriggersDone(ver) {
+		for (var i = 0; i < triggers.length; i++) {
+			var t = triggers[i];
+			if (t.classList.contains('ls-ver-update')) {
+				t.hidden = true;
+				continue;
+			}
+			t.setAttribute('data-state', 'done');
+			t.title = '已更新至 v' + ver + '，刷新页面生效';
+			t.setAttribute('aria-label', '已更新至 v' + ver);
+			var num = t.querySelector('.ls-ver-num');
+			if (num) num.textContent = 'v' + ver;
+		}
+	}
+
+	function updateTriggersForCheck() {
+		var data = state.check;
+		var has = !!(data && data.ok && data.has_update);
+		for (var i = 0; i < triggers.length; i++) {
+			var t = triggers[i];
+			if (t.classList.contains('ls-ver-update')) {
+				t.hidden = !has;
+				if (has) {
+					var lt = t.querySelector('.ls-ver-latest');
+					if (lt) lt.textContent = 'v' + data.latest;
+					t.setAttribute('aria-label', '发现新版本 v' + data.latest + '，点击查看');
+					t.title = '发现新版本 v' + data.latest;
+				}
+				continue;
+			}
+			t.setAttribute('data-state', has ? 'available' : 'idle');
+			t.title = has ? ('发现新版本 v' + data.latest + '，点击查看') : '检查主题更新';
+			t.setAttribute('aria-label', has ? ('发现新版本 v' + data.latest + '，点击查看') : '检查主题更新');
+			var num = t.querySelector('.ls-ver-num');
+			if (num) num.textContent = 'v' + pageVersion;
+		}
+	}
+
+	function ensureToast() {
+		if (els && els.toast) return;
+		ensureDom();
+	}
+
+	function syncToast() {
+		if (!els || !els.toast) return;
+		var st = state.status;
+		var visible = false;
+		var cls = '';
+		var title = '', sub = '', btn = '查看';
+		var pct = 0;
+		if (!state.modalOpen && state.minimized && st) {
+			if (isRunning(st)) {
+				visible = true;
+				pct = clamp(st.progress, 0, 100);
+				title = '主题更新中 ' + Math.round(pct) + '%';
+				sub = stageLabel(st);
+			} else if (st.state === 'done' && st.version && st.version !== pageVersion) {
+				visible = true;
+				cls = 'is-done';
+				title = '主题已更新至 v' + st.version;
+				sub = '点击刷新页面后生效';
+				btn = '刷新';
+			} else if (st.state === 'error' && isFresh(st, 600)) {
+				visible = true;
+				cls = 'is-error';
+				title = '主题更新失败';
+				sub = errorText(st.error);
+				btn = '查看';
+			}
+		}
+		if (!visible) {
+			els.toast.classList.remove('is-on');
+			if (toastTimer) clearTimeout(toastTimer);
+			toastTimer = setTimeout(function () {
+				if (!els.toast.classList.contains('is-on')) els.toast.hidden = true;
+			}, 220);
+			return;
+		}
+		if (toastTimer) clearTimeout(toastTimer);
+		els.toast.hidden = false;
+		els.toast.className = 'ls-upd-toast' + (cls ? ' ' + cls : '');
+		setText(els.toastTitle, title);
+		setText(els.toastSub, sub);
+		setText(els.toastBtn, btn);
+		updateRing(pct);
+		requestAnimationFrame(function () { els.toast.classList.add('is-on'); });
+	}
+
+	function ensureDom() {
+		if (els) return;
+		var overlay = document.createElement('div');
+		overlay.className = 'ls-upd-overlay';
+		overlay.id = 'ls-upd-overlay';
+		overlay.hidden = true;
+		overlay.innerHTML =
+			'<div class="ls-upd-panel" role="dialog" aria-modal="true" aria-labelledby="ls-upd-title">' +
+				'<div class="ls-upd-grab" aria-hidden="true"></div>' +
+				'<div class="ls-upd-head">' +
+					'<div class="ls-upd-icon" id="ls-upd-icon"></div>' +
+					'<div class="ls-upd-head-text">' +
+						'<h3 class="ls-upd-title" id="ls-upd-title"></h3>' +
+						'<p class="ls-upd-sub" id="ls-upd-sub"></p>' +
+					'</div>' +
+					'<button type="button" class="ls-upd-close" id="ls-upd-close" aria-label="关闭">✕</button>' +
+				'</div>' +
+				'<div class="ls-upd-body">' +
+					'<div class="ls-upd-vers" id="ls-upd-vers" hidden>' +
+						'<div class="ls-upd-ver-card">' +
+							'<div class="ls-upd-ver-label">当前版本</div>' +
+							'<div class="ls-upd-ver-num" id="ls-upd-cur"></div>' +
+							'<div class="ls-upd-ver-meta" id="ls-upd-cur-meta"></div>' +
+						'</div>' +
+						'<div class="ls-upd-ver-arrow" aria-hidden="true">→</div>' +
+						'<div class="ls-upd-ver-card is-latest">' +
+							'<span class="ls-upd-ver-new" id="ls-upd-new-badge">NEW</span>' +
+							'<div class="ls-upd-ver-label">仓库最新版本</div>' +
+							'<div class="ls-upd-ver-num" id="ls-upd-latest"></div>' +
+							'<div class="ls-upd-ver-meta" id="ls-upd-latest-meta"></div>' +
+						'</div>' +
+					'</div>' +
+					'<div class="ls-upd-notes-wrap" id="ls-upd-notes-wrap" hidden>' +
+						'<div class="ls-upd-notes-head"><span>更新内容</span><em class="ls-upd-notes-count" id="ls-upd-count"></em></div>' +
+						'<div class="ls-upd-notes-body">' +
+							'<div class="ls-upd-notes" id="ls-upd-notes" tabindex="0"></div>' +
+							'<div class="ls-upd-scrollbar" id="ls-upd-scrollbar" aria-hidden="true"><span class="ls-upd-scrollthumb" id="ls-upd-scrollthumb"></span></div>' +
+						'</div>' +
+					'</div>' +
+					'<div class="ls-upd-progress-wrap" id="ls-upd-progress-wrap" hidden>' +
+						'<div class="ls-upd-prog-head"><span class="ls-upd-stage-label" id="ls-upd-stage-label"></span><strong class="ls-upd-pct" id="ls-upd-pct">0%</strong></div>' +
+						'<div class="ls-upd-bar" id="ls-upd-bar"><div class="ls-upd-bar-fill" id="ls-upd-bar-fill"></div></div>' +
+						'<div class="ls-upd-prog-meta"><span id="ls-upd-prog-left"></span><span id="ls-upd-prog-right"></span></div>' +
+						'<div class="ls-upd-steps">' +
+							'<div class="ls-upd-step" data-step="download"><span class="ls-upd-step-dot">1</span><span>下载更新包</span></div>' +
+							'<div class="ls-upd-step" data-step="verify"><span class="ls-upd-step-dot">2</span><span>校验文件完整性</span></div>' +
+							'<div class="ls-upd-step" data-step="install"><span class="ls-upd-step-dot">3</span><span>安装并生效</span></div>' +
+						'</div>' +
+					'</div>' +
+					'<div class="ls-upd-msg" id="ls-upd-msg" hidden></div>' +
+				'</div>' +
+				'<div class="ls-upd-actions" id="ls-upd-actions"></div>' +
+			'</div>';
+
+		var toast = document.createElement('div');
+		toast.className = 'ls-upd-toast';
+		toast.hidden = true;
+		toast.innerHTML =
+			'<svg class="ls-upd-toast-ring" viewBox="0 0 20 20" aria-hidden="true">' +
+				'<circle class="bg" cx="10" cy="10" r="7"></circle>' +
+				'<circle class="fg" cx="10" cy="10" r="7"></circle>' +
+			'</svg>' +
+			'<div class="ls-upd-toast-text"><strong id="ls-upd-toast-title"></strong><small id="ls-upd-toast-sub"></small></div>' +
+			'<button type="button" class="ls-upd-toast-btn" id="ls-upd-toast-btn">查看</button>';
+
+		document.body.appendChild(overlay);
+		document.body.appendChild(toast);
+
+		els = {
+			overlay: overlay,
+			panel: overlay.querySelector('.ls-upd-panel'),
+			icon: overlay.querySelector('#ls-upd-icon'),
+			title: overlay.querySelector('#ls-upd-title'),
+			sub: overlay.querySelector('#ls-upd-sub'),
+			close: overlay.querySelector('#ls-upd-close'),
+			vers: overlay.querySelector('#ls-upd-vers'),
+			cur: overlay.querySelector('#ls-upd-cur'),
+			curMeta: overlay.querySelector('#ls-upd-cur-meta'),
+			latest: overlay.querySelector('#ls-upd-latest'),
+			latestMeta: overlay.querySelector('#ls-upd-latest-meta'),
+			newBadge: overlay.querySelector('#ls-upd-new-badge'),
+			notesWrap: overlay.querySelector('#ls-upd-notes-wrap'),
+			notes: overlay.querySelector('#ls-upd-notes'),
+			notesBar: overlay.querySelector('#ls-upd-scrollbar'),
+			notesThumb: overlay.querySelector('#ls-upd-scrollthumb'),
+			count: overlay.querySelector('#ls-upd-count'),
+			progressWrap: overlay.querySelector('#ls-upd-progress-wrap'),
+			stageLabel: overlay.querySelector('#ls-upd-stage-label'),
+			pct: overlay.querySelector('#ls-upd-pct'),
+			bar: overlay.querySelector('#ls-upd-bar'),
+			barFill: overlay.querySelector('#ls-upd-bar-fill'),
+			progLeft: overlay.querySelector('#ls-upd-prog-left'),
+			progRight: overlay.querySelector('#ls-upd-prog-right'),
+			steps: Array.prototype.slice.call(overlay.querySelectorAll('.ls-upd-step')),
+			msg: overlay.querySelector('#ls-upd-msg'),
+			actions: overlay.querySelector('#ls-upd-actions'),
+			toast: toast,
+			toastTitle: toast.querySelector('#ls-upd-toast-title'),
+			toastSub: toast.querySelector('#ls-upd-toast-sub'),
+			toastBtn: toast.querySelector('#ls-upd-toast-btn')
+		};
+
+		els.notes.addEventListener('scroll', updateNotesScroll, { passive: true });
+		window.addEventListener('resize', updateNotesScroll);
+		els.close.addEventListener('click', function () { handleCloseRequest(); });
+		overlay.addEventListener('click', function (ev) {
+			if (ev.target === overlay) handleCloseRequest();
+		});
+		els.actions.addEventListener('click', function (ev) {
+			var btn = ev.target.closest ? ev.target.closest('[data-upd-act]') : null;
+			if (!btn || btn.disabled) return;
+			handleAction(btn.getAttribute('data-upd-act'));
+		});
+		els.toastBtn.addEventListener('click', function () {
+			var st = state.status;
+			if (st && st.state === 'done' && st.version && st.version !== pageVersion) {
+				window.location.reload();
+				return;
+			}
+			openModal();
+		});
+		document.addEventListener('keydown', function (ev) {
+			if (ev.key === 'Escape' && state.modalOpen) handleCloseRequest();
+		});
+	}
+
+	function handleCloseRequest() {
+		if (!state.modalOpen) return;
+		if (isRunning(state.status)) {
+			minimizeModal();
+			return;
+		}
+		closeModal();
+	}
+
+	function showOverlay() {
+		if (!els) return;
+		if (overlayTimer) clearTimeout(overlayTimer);
+		els.overlay.hidden = false;
+		document.body.classList.add('ls-upd-open');
+		requestAnimationFrame(function () {
+			if (state.modalOpen) els.overlay.classList.add('is-open');
+		});
+		setTimeout(function () {
+			if (state.modalOpen && els.close) els.close.focus();
+		}, 60);
+	}
+
+	function hideOverlay() {
+		if (!els) return;
+		els.overlay.classList.remove('is-open');
+		document.body.classList.remove('ls-upd-open');
+		if (overlayTimer) clearTimeout(overlayTimer);
+		overlayTimer = setTimeout(function () {
+			if (!state.modalOpen) els.overlay.hidden = true;
+		}, 220);
+		if (lastFocus && lastFocus.focus) {
+			try { lastFocus.focus(); } catch (e) {}
+		}
+		lastFocus = null;
+	}
+
+	function openModal() {
+		ensureDom();
+		if (!state.modalOpen) {
+			lastFocus = document.activeElement;
+			state.modalOpen = true;
+			showOverlay();
+		} else {
+			showOverlay();
+		}
+		if (isRunning(state.status)) {
+			state.minimized = false;
+			renderProgressModal(state.status);
+		} else if (state.status && state.status.state === 'done' && state.status.version !== pageVersion) {
+			state.minimized = false;
+			renderDone(state.status);
+		} else if (state.status && state.status.state === 'error' && isFresh(state.status, 600)) {
+			state.minimized = false;
+			renderUpdateError(state.status);
+		} else if (state.check) {
+			state.minimized = false;
+			renderByCheck(state.check);
+		} else {
+			state.minimized = false;
+			renderChecking();
+			runCheck(false).then(function () {
+				if (state.modalOpen && state.modalView === 'checking')
+					renderByCheck(state.check);
+			});
+		}
+		syncToast();
+	}
+
+	function closeModal() {
+		if (!state.modalOpen) return;
+		state.modalOpen = false;
+		state.modalView = '';
+		state.minimized = true;
+		hideOverlay();
+		syncToast();
+	}
+
+	function minimizeModal() {
+		if (!state.modalOpen) return;
+		state.modalOpen = false;
+		state.modalView = '';
+		hideOverlay();
+		state.minimized = true;
+		syncToast();
+	}
+
+	function handleAction(act) {
+		if (act === 'close') {
+			if (isRunning(state.status)) minimizeModal();
+			else closeModal();
+			return;
+		}
+		if (act === 'background') {
+			if (isRunning(state.status)) {
+				minimizeModal();
+			} else if (state.check && state.check.latest) {
+				startUpdate(true);
+			}
+			return;
+		}
+		if (act === 'start') {
+			startUpdate(false);
+			return;
+		}
+		if (act === 'reload') {
+			window.location.reload();
+			return;
+		}
+		if (act === 'cancel') {
+			cancelUpdate();
+			return;
+		}
+		if (act === 'recheck') {
+			renderChecking();
+			runCheck(true).then(function () {
+				if (state.modalOpen && state.modalView === 'checking')
+					renderByCheck(state.check);
+			});
+		}
+	}
+
+	function startUpdate(minimize) {
+		var target = state.check && state.check.ok && state.check.has_update
+			? state.check.latest
+			: (state.check && state.check.latest ? state.check.latest : '');
+		if (!state.check || !state.check.latest) {
+			openModal();
+			return;
+		}
+		if (!target) return;
+		state.speed = 0;
+		state.lastBytes = 0;
+		state.lastBytesAt = 0;
+		state.pollBusy = false;
+		if (!minimize) {
+			openModal();
+			state.modalView = 'progress';
+			renderProgressModal({
+				state: 'queued', stage: 'queued', progress: 0, version: target,
+				bytes: 0, total: 0, error: '', updated_at: Math.floor(Date.now() / 1000)
+			});
+		} else {
+			// Minimize immediately: don't wait for the helper RPC to round-trip.
+			state.minimized = true;
+			state.status = {
+				state: 'queued', stage: 'queued', progress: 0, version: target,
+				bytes: 0, total: 0, error: '', updated_at: Math.floor(Date.now() / 1000)
+			};
+			if (state.modalOpen) {
+				state.modalOpen = false;
+				state.modalView = '';
+				hideOverlay();
+			}
+			ensureDom();
+			updateTriggersUpdating(state.status);
+			syncToast();
+			startPoll();
+		}
+		exec(['start', target]).then(function (st) {
+			st = st || { state: 'queued', stage: 'queued', progress: 0, version: target };
+			if (minimize) {
+				state.minimized = true;
+				if (state.modalOpen) {
+					state.modalOpen = false;
+					state.modalView = '';
+					hideOverlay();
+				}
+			}
+			handleStatus(st, true);
+			startPoll();
+		}).catch(function () {
+			var err = {
+				state: 'error', stage: 'error', progress: 0, version: target,
+				bytes: 0, total: 0, error: 'worker', updated_at: Math.floor(Date.now() / 1000)
+			};
+			handleStatus(err, true);
+		});
+		if (minimize && state.modalOpen) {
+			state.modalOpen = false;
+			state.modalView = '';
+			hideOverlay();
+		}
+		state.minimized = minimize ? true : false;
+		syncToast();
+	}
+
+	function cancelUpdate() {
+		exec(['cancel']).then(function (st) {
+			if (st && (st.state === 'cancelled')) {
+				stopPoll();
+				state.status = null;
+				state.minimized = true;
+				updateTriggersForCheck();
+				syncToast();
+				if (state.modalOpen) {
+					if (state.check) renderByCheck(state.check);
+					state.modalView = 'available';
+				}
+			} else if (st) {
+				handleStatus(st, true);
+			}
+		}).catch(function () {});
+	}
+
+	function updateSpeedReset(st) {
+		if (!st || st.stage !== 'download') {
+			state.speed = 0;
+			state.lastBytes = 0;
+			state.lastBytesAt = 0;
+		}
+	}
+
+	function handleStatus(st, fromPoll) {
+		if (!st) return;
+		st.state = st.state || 'idle';
+		if (st.state === 'idle') {
+			state.status = null;
+			stopPoll();
+			syncToast();
+			return;
+		}
+		if (st.state === 'running' || st.state === 'queued') {
+			state.status = st;
+			if (state.modalOpen && state.modalView === 'progress') {
+				renderProgressModal(st);
+			} else if (state.modalOpen && state.modalView !== 'progress') {
+				renderProgressModal(st);
+			}
+			updateTriggersUpdating(st);
+			syncToast();
+			if (fromPoll || state.modalOpen || state.minimized)
+				startPoll();
+			return;
+		}
+		state.status = st;
+		stopPoll();
+		if (st.state === 'done') {
+			if (st.version && st.version !== pageVersion) {
+				updateTriggersDone(st.version);
+				if (state.modalOpen) {
+					state.modalView = 'done';
+					renderDone(st);
+				}
+				syncToast();
+			} else {
+				// Fresh page after reload: server-rendered version is already current.
+				state.status = null;
+				state.minimized = true;
+				updateTriggersForCheck();
+				syncToast();
+			}
+			return;
+		}
+		if (st.state === 'error') {
+			updateTriggersForCheck();
+			if (state.modalOpen) {
+				state.modalView = 'update-error';
+				renderUpdateError(st);
+			} else if (fromPoll || isFresh(st, 600)) {
+				state.minimized = true;
+			} else {
+				state.status = null;
+			}
+			syncToast();
+			return;
+		}
+		if (st.state === 'cancelled') {
+			state.status = null;
+			updateTriggersForCheck();
+			if (state.modalOpen) {
+				if (state.check) renderByCheck(state.check);
+			}
+			syncToast();
+			return;
+		}
+		state.status = null;
+		updateTriggersForCheck();
+		syncToast();
+	}
+
+	function stopPoll() {
+		state.pollFails = 0;
+		if (state.pollTimer) {
+			clearTimeout(state.pollTimer);
+			state.pollTimer = null;
+		}
+		state.pollBusy = false;
+	}
+
+	function startPoll() {
+		if (state.pollTimer) return;
+		state.pollTimer = setTimeout(pollOnce, POLL_MS);
+	}
+
+	function pollOnce() {
+		state.pollTimer = null;
+		if (state.pollBusy) return;
+		state.pollBusy = true;
+		exec(['status']).then(function (st) {
+			state.pollBusy = false;
+			state.pollFails = 0;
+			handleStatus(st, true);
+		}).catch(function () {
+			state.pollBusy = false;
+			state.pollFails++;
+			// Keep polling a few times if a transient rpc hiccup occurs during install.
+			if (state.status && isRunning(state.status) && state.pollFails < 30) {
+				startPoll();
+			} else if (state.status && isRunning(state.status)) {
+				handleStatus({ state: 'error', stage: 'error', progress: 0, version: state.status.version, bytes: 0, total: 0, error: 'worker', updated_at: Math.floor(Date.now() / 1000) }, true);
+			}
+		});
+	}
+
+	function runCheck(force) {
+		if (state.checkPending) return state.checkPending;
+		state.checkPending = exec(force ? ['check', 'force'] : ['check']).then(function (data) {
+			state.checkPending = null;
+			if (!data || !data.current) {
+				data = { ok: false, error: 'network', current: pageVersion, latest: '', has_update: false, notes: '', published_at: '' };
+			}
+			state.check = data;
+			if (data.ok) writeCache(data);
+			updateTriggersForCheck();
+			return data;
+		}).catch(function () {
+			state.checkPending = null;
+			var data = { ok: false, error: 'network', current: pageVersion, latest: '', has_update: false, notes: '', published_at: '' };
+			state.check = data;
+			updateTriggersForCheck();
+			return data;
+		});
+		return state.checkPending;
+	}
+
+	function restoreStatus() {
+		exec(['status']).then(function (st) {
+			if (st && (isRunning(st))) {
+				state.minimized = true;
+				handleStatus(st, true);
+				return;
+			}
+			if (st && st.state === 'done' && st.version && st.version !== pageVersion) {
+				state.minimized = true;
+				handleStatus(st, false);
+				return;
+			}
+			if (st && st.state === 'error' && isFresh(st, 600) && st.version && st.version !== pageVersion) {
+				state.minimized = true;
+				handleStatus(st, false);
+				return;
+			}
+			// No active update: restore auto-check state.
+			var cached = readCache();
+			if (cached) {
+				state.check = cached;
+				updateTriggersForCheck();
+				return;
+			}
+			runCheck(false);
+		}).catch(function () {
+			// Older helper without status command: fall back to checking.
+			var cached = readCache();
+			if (cached) {
+				state.check = cached;
+				updateTriggersForCheck();
+			} else {
+				runCheck(false);
+			}
+		});
+	}
+
+	function init(fsModule) {
+		fs = fsModule;
+		triggers = Array.prototype.slice.call(document.querySelectorAll('[data-lusion-update-trigger]'));
+		if (!triggers.length) return;
+		var numEl = document.querySelector('.ls-ver-btn .ls-ver-num');
+		pageVersion = numEl ? String(numEl.textContent || '').replace(/^v/i, '').trim() : '';
+		if (!pageVersion) return;
+		ensureDom();
+
+		for (var i = 0; i < triggers.length; i++) {
+			(function (t) {
+				t.addEventListener('click', function (ev) {
+					ev.preventDefault();
+					ev.stopPropagation();
+					openModal();
+				});
+			})(triggers[i]);
+		}
+
+		// Defer initial network check slightly so it never competes with dashboard first paint.
+		setTimeout(restoreStatus, 700);
+	}
+
+	return { init: init };
+})();
+
 return baseclass.extend({
 	__init__: function () {
 		ui.menu.load().then(L.bind(this.render, this));
@@ -185,6 +1369,7 @@ return baseclass.extend({
 		this.buildCrumbs();
 		this.initLang();
 		this.initTheme();
+		LusionUpdater.init(fs);
 		this.renderTabs();
 	},
 

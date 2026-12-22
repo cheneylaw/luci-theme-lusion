@@ -69,18 +69,26 @@
 		{% if (!blank_page): %}
 		<div class="ls-shell">
 			<aside class="ls-sidebar" id="ls-sidebar">
-				<a class="ls-brand" href="{{ dispatcher.build_url('admin/lusion/overview') }}" title="Lusion 仪表盘">
-					<span class="ls-logo" aria-hidden="true">
+				<div class="ls-brand">
+					<a class="ls-logo" href="{{ dispatcher.build_url('admin/lusion/overview') }}" title="Lusion 仪表盘" aria-label="Lusion 仪表盘">
 						<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-side" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-side)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
-					</span>
-					<span class="ls-brand-text">
-						<span class="ls-brand-title">
-							<strong>{{ brand_title }}</strong>
-							<em class="ls-brand-ver" title="Lusion 主题版本">v{{ lusion_version }}</em>
-						</span>
-						<small>Lusion Theme</small>
-					</span>
-				</a>
+					</a>
+					<div class="ls-brand-text">
+						<div class="ls-brand-title">
+							<a class="ls-brand-name" href="{{ dispatcher.build_url('admin/lusion/overview') }}" title="Lusion 仪表盘"><strong>{{ brand_title }}</strong></a>
+							<button type="button" class="ls-brand-ver ls-ver-btn" data-lusion-update-trigger title="检查主题更新" aria-label="检查主题更新">
+								<span class="ls-ver-num">v{{ lusion_version }}</span>
+								<svg class="ls-ver-ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="ls-ver-ring-bg" cx="10" cy="10" r="7"></circle><circle class="ls-ver-ring-fg" cx="10" cy="10" r="7"></circle></svg>
+								<span class="ls-ver-pct" aria-hidden="true"></span>
+								<span class="ls-ver-check" aria-hidden="true">✓</span>
+							</button>
+							<button type="button" class="ls-ver-update" data-lusion-update-trigger hidden title="有新版本可更新" aria-label="发现主题更新">
+								<span class="ls-ver-up-arrow" aria-hidden="true">↑</span><span class="ls-ver-latest"></span>
+							</button>
+						</div>
+						<a class="ls-brand-sub" href="{{ dispatcher.build_url('admin/lusion/overview') }}" title="Lusion 仪表盘"><small>Lusion Theme</small></a>
+					</div>
+				</div>
 
 				<nav class="ls-nav" id="topmenu" style="display:none" aria-label="主导航"></nav>
 
@@ -100,7 +108,12 @@
 						<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-mob" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-mob)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
 					</span>
 					<strong>{{ brand_title }}</strong>
-					<em class="ls-brand-ver" title="Lusion 主题版本">v{{ lusion_version }}</em>
+					<button type="button" class="ls-brand-ver ls-ver-btn ls-ver-mini" data-lusion-update-trigger title="检查主题更新" aria-label="检查主题更新">
+						<span class="ls-ver-num">v{{ lusion_version }}</span>
+						<svg class="ls-ver-ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="ls-ver-ring-bg" cx="10" cy="10" r="7"></circle><circle class="ls-ver-ring-fg" cx="10" cy="10" r="7"></circle></svg>
+						<span class="ls-ver-arrow" aria-hidden="true">↑</span>
+						<span class="ls-ver-check" aria-hidden="true">✓</span>
+					</button>
 					<button type="button" class="ls-icon-btn" id="ls-mobile-close" aria-label="关闭菜单">✕</button>
 				</div>
 				<div class="ls-mobile-nav" id="ls-mobile-nav"></div>
@@ -116,6 +129,12 @@
 							</span>
 							<strong>{{ brand_title }}</strong>
 						</a>
+						<button type="button" class="ls-brand-ver ls-ver-btn ls-ver-mobile" data-lusion-update-trigger title="检查主题更新" aria-label="检查主题更新">
+							<span class="ls-ver-num">v{{ lusion_version }}</span>
+							<svg class="ls-ver-ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="ls-ver-ring-bg" cx="10" cy="10" r="7"></circle><circle class="ls-ver-ring-fg" cx="10" cy="10" r="7"></circle></svg>
+							<span class="ls-ver-arrow" aria-hidden="true">↑</span>
+							<span class="ls-ver-check" aria-hidden="true">✓</span>
+						</button>
 						<div class="ls-crumb" id="ls-crumb">
 							<span class="ls-crumb-title" id="ls-title">{{ page?.title ? striptags(_(page.title)) : '' }}</span>
 						</div>
