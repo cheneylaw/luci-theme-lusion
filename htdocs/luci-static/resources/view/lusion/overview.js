@@ -114,6 +114,14 @@ function fmtDay(ts) {
 	return p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 
+function fmtDateTime(sec) {
+	var n = Number(sec) || 0;
+	if (!n) return '';
+	var d = new Date(n * 1000);
+	var p = function (v) { return (v < 10 ? '0' : '') + v; };
+	return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
 var HISTORY_KEY = 'lusion-traffic-history';
 
 function loadHistory() {
@@ -717,7 +725,8 @@ function collect() {
 		callHostHints().catch(function () { return null; }),
 		readText('/tmp/luci-client-history.json'),
 		fs.exec('/usr/libexec/luci-arp').catch(function () { return null; }),
-		fs.exec('/usr/libexec/lusion-clients').catch(function () { return null; })
+		fs.exec('/usr/libexec/lusion-clients').catch(function () { return null; }),
+		fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -743,11 +752,9 @@ function collect() {
 		};
 
 		if (r[12] && r[12].clients && typeof r[12].clients === 'object') {
-			d.clientTraffic = r[12].clients;
-			state.clientTraffic = d.clientTraffic;
-		} else {
-			d.clientTraffic = state.clientTraffic || {};
+			state.clientTraffic = r[12].clients;
 		}
+		d.clientTraffic = Object.assign({}, state.clientTraffic || {});
 		var ports = {}, wiredHosts = [];
 		if (r[13] && Array.isArray(r[13].hosts)) {
 			r[13].hosts.forEach(function (h) {
@@ -765,6 +772,7 @@ function collect() {
 		d.arpClients = parseArpClients(r[23]);
 		d.arpAvailable = !!(r[23] && r[23].code === 0);
 		d.netMap = parseClientNetMap(r[24]);
+		d.ipTraffic = parseClientTrafficFallback(r[25]);
 		if (d.netMap && d.netMap.stations && Array.isArray(d.wifi)) {
 			var wifiCounts = {};
 			Object.keys(d.netMap.stations).forEach(function (mac) {
@@ -1217,7 +1225,7 @@ function parseArpClients(res) {
 	if (!res || res.code !== 0 || !res.stdout) return out;
 	String(res.stdout).trim().split(/\n/).forEach(function (line) {
 		var f = line.trim().split(/\s+/);
-		if (f.length !== 6 || f[5] !== 'br-lan' || !(parseInt(f[2], 16) & 2)) return;
+		if (f.length !== 6 || !/^br[-0-9A-Za-z_]*$/i.test(f[5]) || !(parseInt(f[2], 16) & 2)) return;
 		if (!validation.parseIPv4(f[0])) return;
 		var mac = normalizeMac(f[3]);
 		if (!mac) return;
@@ -1227,7 +1235,7 @@ function parseArpClients(res) {
 }
 
 function parseClientNetMap(res) {
-	var out = { ports: {}, stations: {} };
+	var out = { ports: {}, stations: {}, online: null, neigh: {}, hasNeigh: false, presence: {} };
 	if (!res || res.code !== 0 || !res.stdout) return out;
 	var txt = String(res.stdout).trim();
 	var a = txt.indexOf('{'), b = txt.lastIndexOf('}');
@@ -1236,8 +1244,57 @@ function parseClientNetMap(res) {
 		var obj = JSON.parse(txt.slice(a, b + 1));
 		if (obj && obj.ports && typeof obj.ports === 'object') out.ports = obj.ports;
 		if (obj && obj.stations && typeof obj.stations === 'object') out.stations = obj.stations;
+		if (obj && Array.isArray(obj.online)) out.online = obj.online.map(function (m) { return String(m || '').toUpperCase(); });
+		if (obj && obj.neigh && typeof obj.neigh === 'object') out.neigh = obj.neigh;
+		if (obj && obj.has_neigh != null) out.hasNeigh = !!Number(obj.has_neigh);
+		if (obj && obj.presence && typeof obj.presence === 'object') out.presence = obj.presence;
 	} catch (e) {}
 	return out;
+}
+
+function parseClientTrafficFallback(res) {
+	var out = {};
+	if (!res || res.code !== 0 || !res.stdout) return out;
+	var txt = String(res.stdout).trim();
+	var a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+	if (a < 0 || b <= a) return out;
+	try {
+		var obj = JSON.parse(txt.slice(a, b + 1));
+		if (!obj || !obj.ips || typeof obj.ips !== 'object') return out;
+		Object.keys(obj.ips).forEach(function (ip) {
+			var t = obj.ips[ip];
+			if (!t || typeof t !== 'object') return;
+			var key = normalizeRateAddress(ip);
+			if (!key) return;
+			out[key] = {
+				download_bytes_per_sec: Number(t.download_bytes_per_sec) || 0,
+				upload_bytes_per_sec: Number(t.upload_bytes_per_sec) || 0,
+				total_download: Number(t.total_download) || 0,
+				total_upload: Number(t.total_upload) || 0
+			};
+		});
+	} catch (e) {}
+	return out;
+}
+
+function fallbackTrafficForClient(c, ipTraffic) {
+	if (!c || !ipTraffic) return null;
+	var keys = [];
+	(c.activeAddresses || []).concat(c.ipaddrs || []).forEach(function (ip) {
+		var key = normalizeRateAddress(ip);
+		if (key && keys.indexOf(key) < 0) keys.push(key);
+	});
+	var sum = null;
+	keys.forEach(function (key) {
+		var t = ipTraffic[key];
+		if (!t) return;
+		if (!sum) sum = { download_bytes_per_sec: 0, upload_bytes_per_sec: 0, total_download: 0, total_upload: 0 };
+		sum.download_bytes_per_sec += t.download_bytes_per_sec || 0;
+		sum.upload_bytes_per_sec += t.upload_bytes_per_sec || 0;
+		sum.total_download += t.total_download || 0;
+		sum.total_upload += t.total_upload || 0;
+	});
+	return sum;
 }
 
 function stripHostDomain(name) {
@@ -1335,13 +1392,39 @@ function buildClientList(d) {
 
 	var onlineMacs = new Set(arp.map(function (c) { return c.macaddr; }));
 	var arpAvailable = d.arpAvailable === true;
+	var netMap = d.netMap || {};
+	var helperOnline = Array.isArray(netMap.online) ? new Set(netMap.online) : null;
+	var freshMacs = new Set();
+	if (netMap.neigh && typeof netMap.neigh === 'object') {
+		Object.keys(netMap.neigh).forEach(function (mac) {
+			if (/^(REACHABLE|DELAY|PROBE)$/i.test(String(netMap.neigh[mac] || ''))) freshMacs.add(mac);
+		});
+	}
+	var presence = netMap.presence || {};
 	var list = Array.from(clients.values());
 	list.forEach(function (c) {
 		var hint = c.macaddr ? hints[c.macaddr] : null;
 		c.hintName = hint && hint.name ? stripHostDomain(hint.name) : '';
 		c.hostname = c.hostname || c.hintName || c.macaddr || '未知设备';
-		c.online = !!(c.macaddr && (stations[c.macaddr] || (arpAvailable ? onlineMacs.has(c.macaddr) : c.activeAddresses.length > 0)));
+		if (c.macaddr) {
+			if (helperOnline) c.online = helperOnline.has(c.macaddr);
+			else if (netMap.stations && netMap.stations[c.macaddr]) c.online = true;
+			else if (netMap.hasNeigh) c.online = freshMacs.has(c.macaddr);
+			else c.online = arpAvailable ? onlineMacs.has(c.macaddr) : c.activeAddresses.length > 0;
+		} else {
+			c.online = c.activeAddresses.length > 0;
+		}
 		c.traffic = c.macaddr ? trafficForMac(c.macaddr, d) : null;
+		if (!c.traffic) {
+			var fallback = fallbackTrafficForClient(c, d.ipTraffic);
+			if (fallback) {
+				c.traffic = fallback;
+				if (c.macaddr) d.clientTraffic[c.macaddr] = fallback;
+			}
+		}
+		c.presence = c.macaddr && presence[c.macaddr] ? presence[c.macaddr] : null;
+		c.onlineAt = c.presence ? (Number(c.presence.online_at) || 0) : 0;
+		c.offlineAt = c.presence ? (Number(c.presence.offline_at) || 0) : 0;
 		c.total = c.traffic ? (Number(c.traffic.total_upload) || 0) + (Number(c.traffic.total_download) || 0) : 0;
 	});
 	list.sort(function (a, b) {
@@ -1362,7 +1445,7 @@ function pickClientIp(client) {
 	return ip6 ? String(ip6).replace(/\/\d+$/, '') : '';
 }
 
-function clientConnInfo(mac, d) {
+function clientConnInfo(mac, d, online) {
 	var key = String(mac || '').toUpperCase();
 	var stations = (d && d.netMap && d.netMap.stations) || {};
 	var ports = (d && d.netMap && d.netMap.ports) || {};
@@ -1370,12 +1453,13 @@ function clientConnInfo(mac, d) {
 	var ifname = stations[key] || ports[key] || legacy[key] || '';
 	if (/^wlan0$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '2.4G', icon: ICON.wifi, title: 'Wi-Fi · 2.4G（' + ifname + '）' };
 	if (/^wlan1$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '5G', icon: ICON.wifi, title: 'Wi-Fi · 5G（' + ifname + '）' };
-	if (/^wlan/i.test(ifname)) return { txt: 'Wi-Fi', sub: String(ifname).toUpperCase(), icon: ICON.wifi, title: 'Wi-Fi · ' + String(ifname).toUpperCase() };
+	if (/^(wlan|ra\d|rax\d|wl|phy\d+-ap)/i.test(ifname)) return { txt: 'Wi-Fi', sub: String(ifname).toUpperCase(), icon: ICON.wifi, title: 'Wi-Fi · ' + String(ifname).toUpperCase() };
 	if (ifname) {
 		var m = String(ifname).match(/^lan(\d+)$/i);
 		var label = m ? 'LAN' + m[1] : String(ifname).toUpperCase();
 		return { txt: '有线', sub: label, icon: ICON.ethernet, title: '有线 · ' + label };
 	}
+	if (online) return { txt: '有线', sub: '', icon: ICON.ethernet, title: '有线 · 未获取到端口信息' };
 	return { txt: '—', sub: '', icon: ICON.ethernet, title: '未检测到在线连接' };
 }
 
@@ -1497,7 +1581,7 @@ function clientDetailInnerHtml() {
 	var name = clientDisplayName(c);
 	var ip = pickClientIp(c);
 	var mac = String(c.macaddr || '').toUpperCase();
-	var conn = clientConnInfo(mac, d);
+	var conn = clientConnInfo(mac, d, online);
 	var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
 	if (!online && conn.txt === '—') connTxt = '离线';
 	var tr = c.traffic || trafficForMac(mac, d);
@@ -1506,6 +1590,10 @@ function clientDetailInnerHtml() {
 	var rdown = fmtRate(down), rup = fmtRate(up);
 	var totalDown = tr ? fmtBytes(Number(tr.total_download) || 0) : '--';
 	var totalUp = tr ? fmtBytes(Number(tr.total_upload) || 0) : '--';
+	var onlineAt = Number(c.onlineAt || 0);
+	var offlineAt = Number(c.offlineAt || 0);
+	var onlineTxt = onlineAt ? fmtDateTime(onlineAt) : '—';
+	var offlineTxt = online ? '当前在线' : (offlineAt ? fmtDateTime(offlineAt) : '—');
 	var editing = !!dt.editing;
 	var draft = String(dt.draft || '');
 	var infoIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
@@ -1568,6 +1656,11 @@ function clientDetailInnerHtml() {
 			'<div class="ls-cd-tile"><span class="k">' + ICON.mac + 'MAC 地址</span><span class="v mono">' + esc(mac || '--') + '</span></div>' +
 			'<div class="ls-cd-tile"><span class="k">' + conn.icon + '连接方式</span><span class="v">' + esc(connTxt) + '</span></div>' +
 			'<div class="ls-cd-tile"><span class="k">' + ICON.pulse + '实时速率</span><span class="v"><span class="down">↓ ' + rdown.v + ' ' + rdown.u + '</span> <small>·</small> <span class="up">↑ ' + rup.v + ' ' + rup.u + '</span></span></div>' +
+		'</div>' +
+		'<div class="ls-cd-sec-label">在线记录</div>' +
+		'<div class="ls-cd-grid">' +
+			'<div class="ls-cd-tile"><span class="k">' + ICON.clock + '上线时间</span><span class="v mono' + (onlineAt ? '' : ' is-muted') + '">' + esc(onlineTxt) + '</span></div>' +
+			'<div class="ls-cd-tile"><span class="k">' + ICON.clock + '下线时间</span><span class="v mono' + (online ? ' is-live' : (offlineAt ? '' : ' is-muted')) + '">' + esc(offlineTxt) + '</span></div>' +
 		'</div>' +
 		'<div class="ls-cd-sec-label">累计流量</div>' +
 		'<div class="ls-cd-stats">' +
@@ -1843,7 +1936,7 @@ function clientsBody(d) {
 		var alias = mac ? deviceAlias(mac) : '';
 		var letter = String(name).replace(/[^A-Za-z0-9\u4e00-\u9fa5]/g, '').charAt(0) || '?';
 		var ic = hostIconCache[String(mac).toUpperCase()];
-		var conn = clientConnInfo(mac, d);
+		var conn = clientConnInfo(mac, d, c.online);
 		var tr = c.traffic || trafficForMac(mac, d);
 		var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 		var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;

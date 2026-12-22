@@ -47,6 +47,9 @@
 				"/usr/libexec/lusion-clients": [
 					"exec"
 				],
+				"/usr/libexec/lusion-client-traffic": [
+					"exec"
+				],
 				"/usr/libexec/luci-arp": [
 					"exec"
 				],

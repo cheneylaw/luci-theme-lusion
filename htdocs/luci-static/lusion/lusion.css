@@ -3384,6 +3384,8 @@ body.ls-cd-open { overflow: hidden !important; }
 .ls-cd-tile .k svg { width: 12px; height: 12px; flex: none; }
 .ls-cd-tile .v { font-size: 13px; font-weight: 700; color: var(--ls-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-cd-tile .v.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; letter-spacing: .1px; }
+.ls-cd-tile .v.is-live { color: var(--ls-green); font-family: inherit; font-size: 12px; font-weight: 700; }
+.ls-cd-tile .v.is-muted { color: var(--ls-text-3); font-weight: 600; }
 .ls-cd-tile .v .down { color: var(--ls-amber); }
 .ls-cd-tile .v .up { color: var(--ls-cyan); }
 .ls-cd-tile .v small { font-size: 10px; font-weight: 600; color: var(--ls-text-2); }
