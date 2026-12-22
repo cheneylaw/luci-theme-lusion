@@ -272,7 +272,10 @@ function parseWifiRes(res) {
 	var start = s.indexOf('{'), end = s.lastIndexOf('}');
 	if (start < 0 || end <= start) return [];
 	try {
-		return parseWifi(JSON.parse(s.slice(start, end + 1)));
+		var raw = JSON.parse(s.slice(start, end + 1));
+		if (raw && raw.status && typeof raw.status === 'object')
+			return parseWifi(raw.status, raw.config);
+		return parseWifi(raw);
 	} catch (e) { return []; }
 }
 
@@ -286,15 +289,31 @@ function wifiBandLabel(radio) {
 	return 'WiFi';
 }
 
-function parseWifi(status) {
+function wifiCfgOff(v) {
+	return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+function parseWifi(status, cfgWrap) {
 	if (!status || typeof status !== 'object') return [];
+	var cfgVals = (cfgWrap && cfgWrap.values && typeof cfgWrap.values === 'object') ? cfgWrap.values : {};
+	var cfgByRadio = {};
+	Object.keys(cfgVals).forEach(function (name) {
+		var v = cfgVals[name];
+		if (!v || typeof v !== 'object' || v['.type'] !== 'wifi-iface' || !v.device) return;
+		if (!cfgByRadio[v.device]) cfgByRadio[v.device] = [];
+		cfgByRadio[v.device].push(v);
+	});
 	var out = [];
 	Object.keys(status).forEach(function (key) {
 		var r = status[key];
 		if (!r || typeof r !== 'object' || !r.config) return;
 		var ifaces = Array.isArray(r.interfaces) ? r.interfaces : [];
+		var cfgIfaces = cfgByRadio[key] || [];
+		var radioCfg = r.config || {};
+		var radioOff = wifiCfgOff(radioCfg.disabled);
 		var ssids = [], nodes = [], ifnames = [];
 		var stations = 0;
+		var activeCount = 0;
 		ifaces.forEach(function (it) {
 			if (!it) return;
 			if (it.ifname && ifnames.indexOf(it.ifname) < 0) ifnames.push(it.ifname);
@@ -304,8 +323,9 @@ function parseWifi(status) {
 			var stList = Array.isArray(it.stations) ? it.stations :
 				(Array.isArray(it.assoclist) ? it.assoclist :
 				(it.assoclist && typeof it.assoclist === 'object' ? Object.keys(it.assoclist) : []));
-			var active = cfg.disabled !== true && r.up === true;
+			var active = !wifiCfgOff(cfg.disabled) && r.up === true && !radioOff;
 			if (active) {
+				activeCount++;
 				stations += stList.length;
 				if (cfg.mode !== 'sta' && cfg.mode !== 'mesh') {
 					var node = { ssid: ssid || '隐藏网络', ifname: it.ifname || '', stations: stList.length };
@@ -314,11 +334,18 @@ function parseWifi(status) {
 				}
 			}
 		});
+		// Disabled interfaces are omitted from `network.wireless status` on some
+		// builds; pull their SSIDs from the UCI config for an accurate list.
+		cfgIfaces.forEach(function (v) {
+			var ssid = v.ssid != null ? String(v.ssid) : '';
+			if (ssid && ssids.indexOf(ssid) < 0) ssids.push(ssid);
+		});
+		var up = !radioOff && r.up === true && activeCount > 0;
 		out.push({
 			id: key,
 			ifnames: ifnames,
 			band: wifiBandLabel(r),
-			up: r.up === true && r.config.disabled !== true,
+			up: up,
 			ssid: ssids.length ? ssids.join(' / ') : '未配置 SSID',
 			channel: r.config.channel != null && String(r.config.channel) !== '' ? String(r.config.channel) : '--',
 			htmode: r.config.htmode ? String(r.config.htmode) : '',
@@ -340,7 +367,7 @@ function wifiStatusInfo(list) {
 	if (!list.length) return null;
 	var up = list.filter(function (w) { return w.up; }).length;
 	if (up === list.length) return { cls: 'ok', label: '已开启' };
-	if (up === 0) return { cls: 'err', label: '未开启' };
+	if (up === 0) return { cls: 'err', label: '已禁用' };
 	return { cls: 'warn', label: '部分开启' };
 }
 
@@ -1596,8 +1623,8 @@ function wifiListBody(list) {
 	if (!list.length) return '<div class="ls-empty">未检测到 WiFi 驱动</div>';
 	return '<div class="ls-wifi-list">' + list.map(function (w) {
 		var bandCls = w.band === '2.4G' ? 'g24' : (w.band === '5G' ? 'g5' : 'g6');
-		var meta = '信道 ' + esc(w.channel) + (w.htmode ? ' · ' + esc(w.htmode) : '');
-		return '<a class="ls-wifi-row" href="' + esc(wifiLinkHref(w.id)) + '" title="前往 ' + esc(w.band) + ' 无线设置">' +
+		var meta = (w.up === false ? '已禁用 · ' : '') + '信道 ' + esc(w.channel) + (w.htmode ? ' · ' + esc(w.htmode) : '');
+		return '<a class="ls-wifi-row' + (w.up === false ? ' is-off' : '') + '" href="' + esc(wifiLinkHref(w.id)) + '" title="前往 ' + esc(w.band) + ' 无线设置">' +
 			'<span class="ls-wifi-band ' + bandCls + '">' + esc(w.band) + '</span>' +
 			'<span class="ls-wifi-main"><span class="ls-wifi-ssid">' + esc(w.ssid) + '</span><span class="ls-wifi-meta">' + meta + '</span></span>' +
 			'<span class="ls-wifi-count">' + (w.stations || 0) + ' 台</span>' +
@@ -2220,7 +2247,7 @@ function pathHtml(d) {
 			var nodes = (Array.isArray(w.nodes) && w.nodes.length) ? w.nodes : [{ ssid: w.ssid || '隐藏网络', stations: w.stations || 0 }];
 			var head = pathNodeHtml({
 				cls: 'ls-path-branch-head', icon: ICON.wifi, kicker: w.band || 'WiFi',
-				title: w.up === false ? '无线未开启' : ('信道 ' + (w.channel || '--') + (w.htmode ? ' · ' + w.htmode : '')),
+				title: w.up === false ? '无线已禁用' : ('信道 ' + (w.channel || '--') + (w.htmode ? ' · ' + w.htmode : '')),
 				sub: w.band || 'WiFi'
 			});
 			var kids = nodes.map(function (n) {

@@ -11,6 +11,7 @@ Outputs (in ./dist):
 import hashlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,7 +23,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
 
 VERSION = open(os.path.join(ROOT, "root/usr/share/lusion/version")).read().strip()
-RELEASE = "1"
+# Display version may carry a revision suffix such as 0.1.7-r1; package
+# managers expect <base version>-<release> / <base>-r<release>.
+_m = re.match(r"^(\d+\.\d+\.\d+)-r(\d+)$", VERSION)
+if _m:
+    VERSION_BASE = _m.group(1)
+    RELEASE = _m.group(2)
+else:
+    VERSION_BASE = VERSION
+    RELEASE = "1"
 PKG = "luci-theme-lusion"
 ARCH = "all"
 
@@ -173,7 +182,7 @@ exit 0
 
 def build_control_tar(installed_size):
     control = f"""Package: {PKG}
-Version: {VERSION}-{RELEASE}
+Version: {VERSION_BASE}-{RELEASE}
 Depends: libc, luci-base
 Source: https://github.com/cheneylaw/luci-theme-lusion
 SourceName: {PKG}
@@ -271,7 +280,7 @@ def build_apk(items, files_list):
             os.chmod(path, 0o755)
             script_paths[name] = path
 
-        apk_version = f"{VERSION}-r{RELEASE}"
+        apk_version = f"{VERSION_BASE}-r{RELEASE}"
         apk_name = f"{PKG}-{apk_version}.apk"
         apk_path = os.path.join(DIST, apk_name)
         cmd = [
@@ -326,7 +335,7 @@ def main():
         data_tar = build_data_tar(items, files_list)
         control_tar = build_control_tar(total // 1024)
 
-        ipk_name = f"{PKG}_{VERSION}-{RELEASE}_all.ipk"
+        ipk_name = f"{PKG}_{VERSION_BASE}-{RELEASE}_all.ipk"
         ipk_path = os.path.join(DIST, ipk_name)
         with open(ipk_path, "wb") as fh:
             fh.write(b"!<arch>\n")

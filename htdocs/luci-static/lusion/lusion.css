@@ -2423,6 +2423,8 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 }
 .ls-wifi-row:first-child { border-top: 0; }
 .ls-wifi-row:hover, .ls-wifi-row:focus-visible { background: var(--ls-hover); }
+.ls-wifi-row.is-off .ls-wifi-ssid { color: var(--ls-text-2); }
+.ls-wifi-row.is-off .ls-wifi-band { opacity: .72; }
 .ls-wifi-band {
 	flex: none;
 	width: 44px;

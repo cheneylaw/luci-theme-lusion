@@ -8,18 +8,15 @@ function trim_ver(v) {
 }
 
 function ver_parts(v) {
-	v = replace(v ?? '', /^[vV]/, '');
-	v = replace(v, /[^0-9.].*$/, '');
-	let a = split(v, '.');
-	let out = [0, 0, 0];
-	for (let i = 0; i < 3; i++)
-		out[i] = int(a[i] ?? 0);
-	return out;
+	let m = match(v ?? '', /^[vV]?([0-9]+)\.([0-9]+)\.([0-9]+)(-r([0-9]+))?/);
+	if (!m)
+		return [0, 0, 0, 0];
+	return [int(m[1] ?? 0), int(m[2] ?? 0), int(m[3] ?? 0), int(m[5] ?? 0)];
 }
 
 function is_newer(a, b) {
 	let pa = ver_parts(a), pb = ver_parts(b);
-	for (let i = 0; i < 3; i++) {
+	for (let i = 0; i < 4; i++) {
 		if (pa[i] != pb[i])
 			return pa[i] > pb[i];
 	}
