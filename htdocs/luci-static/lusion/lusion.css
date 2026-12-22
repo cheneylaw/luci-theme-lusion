@@ -3940,7 +3940,7 @@ body.ls-cd-open { overflow: hidden !important; }
 		white-space: normal;
 		text-align: center;
 	}
-	body.ls-body .cbi-section .table :is(.btn, .cbi-button, button) {
+	body.ls-body .cbi-section .table :is(.btn, .cbi-button, button):not(.cbi-dropdown):not(.cbi-tabs-item) {
 		min-height: 32px;
 		padding: 4px 10px !important;
 	}
@@ -4045,7 +4045,8 @@ body.ls-cd-open { overflow: hidden !important; }
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table colgroup,
 	body.ls-body:not(.ls-lumen) .ls-card-table thead,
-	body.ls-body:not(.ls-lumen) .ls-card-table tr.table-titles { display: none !important; }
+	body.ls-body:not(.ls-lumen) .ls-card-table tr.table-titles,
+	body.ls-body:not(.ls-lumen) .ls-card-table tr.ls-card-head { display: none !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody { display: block !important; width: 100% !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr,
 	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) {
@@ -4088,6 +4089,14 @@ body.ls-cd-open { overflow: hidden !important; }
 		font-weight: 500;
 		line-height: 1.45;
 		overflow-wrap: anywhere;
+	}
+	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td.ls-card-stacked,
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td.ls-card-stacked {
+		display: block !important;
+	}
+	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td.ls-card-stacked::before,
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td.ls-card-stacked::before {
+		margin-bottom: 2px;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td[data-label=""],
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td:not([data-label]),

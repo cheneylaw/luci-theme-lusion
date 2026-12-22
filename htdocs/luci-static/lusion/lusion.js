@@ -202,6 +202,8 @@
 					continue;
 			}
 			t.classList.add('ls-card-table');
+			if (headRow && !headRow.closest('thead') && !headRow.classList.contains('table-titles'))
+				headRow.classList.add('ls-card-head');
 			if (kv)
 				t.classList.add('ls-kv-table');
 			for (var r2 = 0; r2 < bodyRows.length; r2++) {
@@ -209,10 +211,21 @@
 				for (var c = 0; c < cells.length; c++) {
 					if (cells[c].tagName !== 'TD')
 						continue;
-					if (kv)
-						cells[c].setAttribute('data-label', c === 0 ? '' : '');
-					else
-						cells[c].setAttribute('data-label', labels[c] || '');
+					if (kv) {
+						cells[c].setAttribute('data-label', '');
+						continue;
+					}
+					cells[c].setAttribute('data-label', labels[c] || '');
+					/* A grid cell with several bare children puts every child in its own
+					   grid slot; fall back to a stacked label/value layout for those. */
+					var nodes = 0;
+					for (var k = 0; k < cells[c].childNodes.length; k++) {
+						var node = cells[c].childNodes[k];
+						if (node.nodeType === 1 || (node.nodeType === 3 && node.nodeValue && node.nodeValue.trim()))
+							nodes++;
+					}
+					if (nodes > 1)
+						cells[c].classList.add('ls-card-stacked');
 				}
 			}
 		}
