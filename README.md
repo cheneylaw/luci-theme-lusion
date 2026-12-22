@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.1.7-r3**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.1.8**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -92,13 +92,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.1.7-3_all.ipk
+opkg install /tmp/luci-theme-lusion_0.1.8-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.7-r3.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.8-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.1.7-r3.tar.gz -C /
+tar -xzf lusion-files-v0.1.8.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -236,7 +236,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.7-r3**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.8**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -302,6 +302,14 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
 
+### v0.1.8
+- 新增：首页客户端支持点击设备行打开液态玻璃设备详情弹窗（移动端为底部抽屉），展示 IP / MAC / 连接方式 / 实时速率 / 累计流量；支持修改设备备注名（仅保存在 Lusion 本地，不修改路由器 DHCP 主机名）
+- 新增：设备详情「在线记录」卡片，显示设备上线时间与下线时间；在线时显示「当前在线」，离线后显示下线时间，状态记录在 `/etc/lusion/client-presence`
+- 优化：PonWrt / QWRT 等无厂商流量接口或接口命名不标准的平台客户端状态——自动发现网桥与无线接口（兼容 `ra*` / `phy*-ap*` 等），后台轻量邻居探测刷新 ARP 避免离线设备假在线；新增 conntrack 流量兜底采集，实时速率不再恒为 0
+- 调整：离线设备自动排在客户端列表最下方，在线设备优先展示；在线但未取到具体端口时连接方式回退显示「有线」
+- 性能：首页轮询分层缓存，租约 / 温度 / PON / ARP 每 10 秒、有线 / USB / WiFi 每 15 秒、主机名与历史每 30–60 秒、客户端拓扑每 5 秒刷新，3 秒实时采样只保留流量 / 资源 / 连接数等必要项；移除未使用的 summary 请求；厂商流量接口可用时跳过 conntrack 兜底；标签页不可见时暂停轮询，返回页面立即刷新
+- 修复：主题静态资源缓存版本纳入 `overview.js` 修改时间，避免更新后出现新版 JS 与旧版 CSS 错配导致弹窗无样式
+
 ### v0.1.7-r3
 - 优化：移动端顶栏刷新按钮改为 34×34 纯图标圆形按钮，释放横向空间，版本号完整显示不再被右侧按钮遮挡；PC 顶栏刷新按钮同步改为同款图标圆形按钮
 - 修复：PonWrt（Airoha）等平台首页网络路径拓扑显示在线设备为 0 的问题；拓扑计数改用与客户端列表一致的 ARP 在线数据，并接入 `lusion-clients` 的 bridge FDB 端口映射；缺失端口映射且只有一个活动 LAN 口时自动归入该端口
@@ -362,7 +370,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.1.7-r3）
+## 📝 当前版本说明（v0.1.8）
 
 - 在线更新会自动访问 GitHub Releases API（`api.github.com`）检查最新版本，并从 Release 下载对应的 `.apk` / `.ipk` 资产；需要路由器能够访问 GitHub，无外网或无法解析域名时会提示检查网络；
 - 更新内容区域最大高度约 5 行，超过后可滚动查看；
