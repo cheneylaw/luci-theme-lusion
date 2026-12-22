@@ -14,7 +14,7 @@
 | --- | --- |
 | **首页仪表盘** | Hero 横幅 + 4 张 KPI（实时下载 / 上传 / 连接数 / 在线终端）+ 实时流量面积图 + 系统资源环形仪表 + 客户端列表 + 上网信息 + **PON 光模块** + 物理接口 |
 | **卡片折叠** | 流量、资源、客户端、上网信息、PON、物理接口卡片右上角有 `− / +` 圆形按钮，点击收起 / 展开（状态记忆在浏览器 localStorage）；顶部速率卡与 KPI 固定展开 |
-| **PON 光模块自适应** | 仅当设备是带 PON 口的光猫时显示 PON 卡片（状态胶囊 `O5·已注册`、接入模式、收光/发光功率、光衰、温度、电压、信号条）；普通设备完全不渲染、不占位 |
+| **PON 光模块自适应** | 仅当设备是带 PON 口的光猫时显示 PON 卡片（状态胶囊 `O5·已注册`、接入模式、收光/发光功率、光衰、温度、电压、信号条）；内置兼容 ZTE `zte-ponctl` 与 Airoha `ponctl` / xpon sysfs（含烽火 AN7581 刷 QWRT / PonWrt）；普通设备完全不渲染、不占位 |
 | **WiFi 模块自适应** | 固件存在 WiFi 时首页自动新增 WiFi 卡片（2.4G / 5G 频段、SSID、信道与频宽、在线终端数），点击频段行直达对应无线设置；PON 卡片同时改为 8 栏两行三列布局；无 WiFi 设备保持原 PON 全宽单行布局 |
 | **PC 侧栏** | 悬浮毛玻璃圆角侧栏（248px），平铺列出固件菜单树里的全部分组，默认全部展开，点击分组标题折叠 / 展开二级菜单（状态持久化）；带面包屑顶栏与胶囊语言切换 |
 | **移动端** | 顶部「菜单」胶囊按钮 → 滑出毛玻璃分组面板（可展开二级菜单）；底部 dock 栏**按固件实际菜单元数据动态生成**（主页 + 固件分组，固件没有「服务」「VPN」分组时自动不显示） |
@@ -137,11 +137,12 @@ config main 'main'
 
 首页的 PON 卡片由 `/usr/libexec/lusion-pon` 输出 JSON 驱动，按以下优先级取数：
 
-1. **`/etc/lusion/pon-hook.sh`**（可执行）：固件专用采集脚本，直接输出一行 JSON —— 推荐给中兴 / 华为 / 猫棒等有自家 PON 查询工具（如 `pon_cli`、`zte_pon`、`onu` 等）的固件；
+1. **`/etc/lusion/pon-hook.sh`**（可执行）：固件专用采集脚本，直接输出一行 JSON —— 推荐给华为 / 猫棒等有自家 PON 查询工具（如 `pon_cli`、`onu` 等）的固件；
 2. `/tmp/lusion/pon.json`：由守护进程 / 定时任务刷新的易失数据；
 3. `/etc/lusion/pon.json`：手动写入的静态数据；
-4. **自动探测**：检测 `/sys/class/net/pon*|gpon*|epon*` 或 `/sys/class/pon*`，仅判断「是否存在 PON 设备」（此时卡片只显示已探测到 PON 模块，数值显示 `—`）；
-5. `uci get lusion.main.pon`：`auto` / `1`（强制显示）/ `0`（关闭）。
+4. **内置探针**：ZTE `zte-ponctl`（中兴 ZX279133 等）与 Airoha xPON（PonWrt / QWRT / 烽火 AN7581 等：优先 `ponctl --device ponN status --json`，同时兼容纯文本输出和旧版 SFF-8472 原始字段；无 `ponctl` 时回退 `/sys/class/xpon/xponN` 的 `mode` / `registration` / `telemetry/summary`）；
+5. **自动探测**：检测 `/sys/class/net/pon*|gpon*|epon*|xpon*`、`/sys/class/pon*`、`/sys/class/xpon*` 或 `/sys/bus/platform/devices/*.pon`，仅判断「是否存在 PON 设备」（此时卡片只显示已探测到 PON 模块，数值显示 `—`）；
+6. `uci get lusion.main.pon`：`auto` / `1`（强制显示）/ `0`（关闭）。
 
 JSON 字段（除 `present` 外均可选）：
 
@@ -172,7 +173,7 @@ printf '{"present":true,"state":"%s","mode":"XGS-PON","rx":%s,"tx":%s,"temp":%s,
 chmod +x /etc/lusion/pon-hook.sh
 ```
 
-仓库内置了适用于搭载 **zte-ponctl** 的中兴方案光猫（如 SG350H / F7607P / G7615AV5，ZX279133 平台）的支持。未配置 `/etc/lusion/pon-hook.sh` 或 `pon.json` 时，主题会自动调用 `zte-ponctl` 读取光模块状态与 DDM 参数（只提取状态/模式/收光/发光/温度/电压/型号，**不会输出 SN、LOID 等敏感字段**）。也可以手动启用示例 hook 覆盖自动探测：
+仓库内置了适用于搭载 **zte-ponctl** 的中兴方案光猫（如 SG350H / F7607P / G7615AV5，ZX279133 平台）以及搭载 **Airoha xPON** 的烽火 / 诺基亚 / 公版方案光猫（如烽火 HG5382A / HG5585F、AN7581 平台刷 QWRT / PonWrt）的支持。未配置 `/etc/lusion/pon-hook.sh` 或 `pon.json` 时，主题会自动调用对应探针读取光模块状态与 DDM 参数（只提取状态/模式/收光/发光/温度/电压/型号，**不会输出 SN、LOID 等敏感字段**）。也可以手动启用示例 hook 覆盖自动探测：
 
 ```sh
 cp /usr/share/lusion/pon-hook-zte.example.sh /etc/lusion/pon-hook.sh

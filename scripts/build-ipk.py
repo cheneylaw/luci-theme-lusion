@@ -59,7 +59,7 @@ def collect():
                 mode = "0755" if os.access(full, os.X_OK) and not fn.endswith(".js") and not fn.endswith(".css") else "0644"
                 if fn.endswith((".sh", ".ut")) and src == "root":
                     mode = "0644"
-                if fn in ("85_luci-theme-lusion", "luci-arp", "lusion-pon", "lusion-clients", "lusion-pon-zte", "lusion-nat", "lusion-temp", "lusion-update", "lusion-update-json"):
+                if fn in ("85_luci-theme-lusion", "luci-arp", "lusion-pon", "lusion-clients", "lusion-pon-zte", "lusion-pon-airoha", "lusion-nat", "lusion-temp", "lusion-update", "lusion-update-json"):
                     mode = "0755"
                 items.append((dest, full, mode))
     return items
