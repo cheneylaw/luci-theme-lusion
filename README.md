@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.1.8**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.1.8-r1**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -98,7 +98,7 @@ opkg install /tmp/luci-theme-lusion_0.1.8-1_all.ipk
 apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.8-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.1.8.tar.gz -C /
+tar -xzf lusion-files-v0.1.8-r1.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -236,7 +236,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.8**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本已升级为 **v0.1.8-r1**，以下历史改动均包含在当前版本中；后续较大改动再更新版本号。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -301,6 +301,11 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - 侧栏二级菜单补齐图标（概览、进程、实时信息、WireGuard、路由、交换机、诊断、IPTV、Mesh、PON 等按分组路径匹配，未知项仍保留圆点）
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
+
+### v0.1.8-r1
+- 修复：PON 光模块关闭发射激光后状态仍显示「O1 · 未注册」的问题；ZTE `zte-ponctl` 读取 `tx_laser` / `stage` 状态，Airoha `ponctl` 兼容常见激光开关字段，关闭时状态胶囊显示「激光已关闭」，光口悬浮信息同步显示该状态
+- 修复：设置页「保存并应用」旁的「保存」按钮因基础样式浅色背景叠加白色文字而看不清的问题；改为蓝紫色浅底描边按钮，同时统一页面操作按钮高度（保存 / 保存并应用 / 重置一致）
+- 优化：系统概览「在线主机」列表中的「设置限速」按钮尺寸过大、位置偏上的问题；按钮缩小为紧凑尺寸并在行内水平与垂直居中对齐
 
 ### v0.1.8
 - 新增：首页客户端支持点击设备行打开液态玻璃设备详情弹窗（移动端为底部抽屉），展示 IP / MAC / 连接方式 / 实时速率 / 累计流量；支持修改设备备注名（仅保存在 Lusion 本地，不修改路由器 DHCP 主机名）
@@ -370,7 +375,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.1.8）
+## 📝 当前版本说明（v0.1.8-r1）
 
 - 在线更新会自动访问 GitHub Releases API（`api.github.com`）检查最新版本，并从 Release 下载对应的 `.apk` / `.ipk` 资产；需要路由器能够访问 GitHub，无外网或无法解析域名时会提示检查网络；
 - 更新内容区域最大高度约 5 行，超过后可滚动查看；
