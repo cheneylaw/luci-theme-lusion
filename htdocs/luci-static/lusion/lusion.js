@@ -153,6 +153,136 @@
 		}
 	}
 
+	/* Generic CBI / plugin tables: give every body cell a column label so the
+	   phone layout can render each row as a readable card instead of making the
+	   user scroll sideways. Only tables with a THEAD and plain TD rows qualify. */
+	function decorateCardTables(root) {
+		var tables = root.querySelectorAll('table');
+		for (var i = 0; i < tables.length; i++) {
+			var t = tables[i];
+			if (t.closest && t.closest('.ls-no-cards'))
+				continue;
+			if (t.classList.contains('ls-card-table'))
+				continue;
+			if (t.parentElement && t.parentElement.closest && t.parentElement.closest('table'))
+				continue;
+			var allRows = Array.prototype.slice.call(t.querySelectorAll('tr'));
+			if (!allRows.length)
+				continue;
+			var theadRows = allRows.filter(function (r) { return !!r.closest('thead'); });
+			var bodyRows = allRows.filter(function (r) {
+				return !r.closest('thead') && !r.classList.contains('table-titles');
+			});
+			var headRow = theadRows.length ? theadRows[0] : null;
+			if (!headRow) {
+				for (var q = 0; q < allRows.length; q++) {
+					if (allRows[q].classList.contains('table-titles') || allRows[q].querySelector('th')) {
+						headRow = allRows[q];
+						break;
+					}
+				}
+			}
+			if (headRow)
+				bodyRows = bodyRows.filter(function (r) { return r !== headRow; });
+			if (!bodyRows.length)
+				continue;
+			if (bodyRows.some(function (r) { return !!r.querySelector('th'); }))
+				continue;
+			var labels = [];
+			if (headRow) {
+				var headCells = Array.prototype.filter.call(headRow.children, function (c) {
+					return c.tagName === 'TH' || c.tagName === 'TD';
+				});
+				labels = headCells.map(function (c) { return (c.textContent || '').trim(); });
+			}
+			var kv = labels.length < 2;
+			if (kv) {
+				var twoCols = bodyRows.every(function (r) { return r.children.length === 2; });
+				if (!twoCols)
+					continue;
+			}
+			t.classList.add('ls-card-table');
+			if (kv)
+				t.classList.add('ls-kv-table');
+			for (var r2 = 0; r2 < bodyRows.length; r2++) {
+				var cells = bodyRows[r2].children;
+				for (var c = 0; c < cells.length; c++) {
+					if (cells[c].tagName !== 'TD')
+						continue;
+					if (kv)
+						cells[c].setAttribute('data-label', c === 0 ? '' : '');
+					else
+						cells[c].setAttribute('data-label', labels[c] || '');
+				}
+			}
+		}
+	}
+
+	/* On phones, long page/section intro paragraphs take over the whole screen.
+	   Fold them to two lines with a 展开/收起 toggle, matching Vantage's help fold. */
+	function decorateDescriptions(root) {
+		var mobile = document.documentElement.clientWidth <= 900;
+		var descs = root.querySelectorAll('.cbi-map-descr, .cbi-section-descr');
+		for (var i = 0; i < descs.length; i++) {
+			var desc = descs[i];
+			var btn = desc.querySelector(':scope > .ls-desc-toggle');
+			if (!mobile) {
+				if (btn) btn.parentNode.removeChild(btn);
+				desc.classList.remove('ls-foldable', 'ls-expanded');
+				continue;
+			}
+			var raw = (desc.textContent || '').replace(/(展开|收起)\s*$/, '').trim();
+			if (raw.length < 70 || !desc.clientWidth || desc.querySelector('input, select, textarea, .cbi-dropdown, .cbi-dynlist')) {
+				if (btn) btn.parentNode.removeChild(btn);
+				desc.classList.remove('ls-foldable', 'ls-expanded');
+				continue;
+			}
+			var wasExpanded = desc.classList.contains('ls-expanded');
+			desc.classList.remove('ls-foldable', 'ls-expanded');
+			var lh = parseFloat(window.getComputedStyle(desc).lineHeight) || parseFloat(window.getComputedStyle(desc).fontSize) * 1.65 || 20;
+			var long = desc.scrollHeight > lh * 2.35;
+			if (!long) {
+				if (btn) btn.parentNode.removeChild(btn);
+				continue;
+			}
+			if (!btn) {
+				btn = document.createElement('button');
+				btn.type = 'button';
+				btn.className = 'ls-desc-toggle';
+				btn.setAttribute('aria-label', '展开或收起说明');
+				btn.textContent = '展开';
+				btn.setAttribute('aria-expanded', 'false');
+				btn.addEventListener('click', function (ev) {
+					ev.preventDefault();
+					ev.stopPropagation();
+					var box = ev.currentTarget.parentNode;
+					var expanded = box.classList.toggle('ls-expanded');
+					var label = expanded ? '收起' : '展开';
+					ev.currentTarget.textContent = label;
+					ev.currentTarget.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+				});
+				btn._lsInit = true;
+				desc.appendChild(btn);
+			} else if (!btn._lsInit) {
+				btn.addEventListener('click', function (ev) {
+					ev.preventDefault();
+					ev.stopPropagation();
+					var box = ev.currentTarget.parentNode;
+					var expanded = box.classList.toggle('ls-expanded');
+					var label = expanded ? '收起' : '展开';
+					ev.currentTarget.textContent = label;
+					ev.currentTarget.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+				});
+			}
+			btn._lsInit = true;
+			desc.classList.add('ls-foldable');
+			if (wasExpanded) desc.classList.add('ls-expanded');
+			var want = wasExpanded ? '收起' : '展开';
+			if (btn.textContent !== want) btn.textContent = want;
+			btn.setAttribute('aria-expanded', wasExpanded ? 'true' : 'false');
+		}
+	}
+
 	/* LuCI CBI tables are wider than a phone screen; wrap them so they can scroll sideways
 	   instead of being clipped. Runs on initial load and whenever LuCI swaps the page view. */
 	function wrapTables() {
@@ -160,6 +290,8 @@
 		if (!root)
 			return;
 		decorateLumenTables(root);
+		decorateCardTables(root);
+		decorateDescriptions(root);
 		if (document.documentElement.clientWidth > 900)
 			return;
 		var tables = root.querySelectorAll('.table');

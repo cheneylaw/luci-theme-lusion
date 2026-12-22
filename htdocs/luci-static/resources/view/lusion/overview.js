@@ -2345,6 +2345,7 @@ function portTooltipHtml(dev, d) {
 
 	var ifs = ifacesForPort(dev, d);
 	var ifTxt = ifs.length ? ifs.map(function (i) { return i.interface + (i.proto ? ' (' + i.proto + ')' : ''); }).join(' / ') : '—';
+	var uplinkIfs = portUplinkMap(d)[dev] || [];
 	var ips = portIps(ifs);
 	var ipTxt = ips.length ? ips.map(esc).join('<br>') : '—';
 	var rates = (d.portRates && d.portRates[dev]) || null;
@@ -2363,6 +2364,7 @@ function portTooltipHtml(dev, d) {
 		'<div class="ls-port-tip-grid">' +
 			'<span class="k">协商速率</span><span class="v">' + esc(speedTxt) + '</span>' +
 			'<span class="k">逻辑接口</span><span class="v">' + esc(ifTxt) + '</span>' +
+			(uplinkIfs.length ? '<span class="k">上行链路</span><span class="v">' + esc(uplinkIfs.join(' / ')) + '</span>' : '') +
 			'<span class="k">IP 地址</span><span class="v mono">' + ipTxt + '</span>' +
 			'<span class="k">MAC 地址</span><span class="v mono">' + esc(di.macaddr || '—') + '</span>' +
 			(di.mtu ? '<span class="k">MTU</span><span class="v">' + esc(di.mtu) + '</span>' : '') +
@@ -2478,6 +2480,138 @@ function portFillPct(dev, d, up) {
 	return Math.max(15, Math.min(100, mbps / 2500 * 82));
 }
 
+/* ---------- uplink detection ---------- */
+
+/* Map physical port names to the logical interfaces carrying the default route.
+   Mirrors Vantage's port card behaviour: PPPoE is resolved to its parent
+   physical device, VLANs to their base device, and bridge members are narrowed
+   to the active carrier port (using the gateway MAC's bridge port when possible). */
+function portUplinkMap(d) {
+	var map = {};
+	if (!d) return map;
+	var devs = d.devices || {};
+	var ifs = d.ifaces || [];
+	var byName = {};
+	ifs.forEach(function (i) { if (i && i.interface) byName[i.interface] = i; });
+
+	function addPort(port, iface) {
+		port = String(port || '');
+		if (!port) return;
+		var name = iface && iface.interface ? String(iface.interface) : '';
+		if (!map[port]) map[port] = [];
+		if (name && map[port].indexOf(name) < 0) map[port].push(name);
+	}
+
+	function gatewayMac(ip) {
+		if (!ip) return '';
+		var wanted = String(ip);
+		var found = '';
+		var lists = [].concat(d.arpClients || [], d.leases || [], d.clients || []);
+		for (var i = 0; i < lists.length && !found; i++) {
+			var x = lists[i];
+			if (!x || !x.macaddr) continue;
+			var ips = [];
+			if (x.ipaddr) ips.push(String(x.ipaddr));
+			[].concat(x.ipaddrs || [], x.ipv4 || []).forEach(function (v) {
+				if (v) ips.push(String(v));
+			});
+			if (ips.indexOf(wanted) >= 0) found = normMac(x.macaddr);
+		}
+		return found;
+	}
+
+	function bridgePorts(brDev, iface) {
+		var members = (brDev && Array.isArray(brDev['bridge-members']) ? brDev['bridge-members'] : []).filter(function (m) {
+			var md = devs[m];
+			if (md && (md.devtype === 'wlan' || md.type === 'wlan' || md.wireless === true)) return false;
+			return !/^(wlan|phy)/i.test(m);
+		});
+		if (!members.length) return [];
+		/* Prefer the bridge port learned for the default gateway MAC. */
+		var gw = ifaceGateway(iface);
+		if (gw) {
+			var mac = gatewayMac(gw);
+			if (mac) {
+				var port = '';
+				var netPorts = (d.netMap && d.netMap.ports) || {};
+				var legacyPorts = d.clientPorts || {};
+				Object.keys(netPorts).forEach(function (k) {
+					if (!port && normMac(k) === mac) port = String(netPorts[k] || '');
+				});
+				Object.keys(legacyPorts).forEach(function (k) {
+					if (!port && normMac(k) === mac) port = String(legacyPorts[k] || '');
+				});
+				port = port.split('.')[0];
+				if (port && members.indexOf(port) >= 0) return [port];
+			}
+		}
+		var active = members.filter(function (m) {
+			var md = devs[m];
+			return !!(md && md.carrier === true && md.up !== false && md.disabled !== true);
+		});
+		if (!active.length) {
+			active = members.filter(function (m) {
+				var md = devs[m];
+				return !!(md && md.up === true && md.carrier !== false && md.disabled !== true);
+			});
+		}
+		if (active.length === 1) return active;
+		if (members.length === 1) return members;
+		/* With several live members and no gateway hint, do not guess. */
+		return [];
+	}
+
+	function markDev(name, iface, seen) {
+		if (!name) return;
+		name = String(name).replace(/^\/?sys\/devices\//, '');
+		var base = name.replace(/\.\d{1,4}$/, '');
+		seen = seen || {};
+		if (seen[base]) return;
+		seen[base] = 1;
+		var di = devs[name] || devs[base];
+		if (di && (di.type === 'bridge' || di.devtype === 'bridge') && Array.isArray(di['bridge-members'])) {
+			bridgePorts(di, iface).forEach(function (p) { addPort(p, iface); });
+			return;
+		}
+		var baseDi = devs[base];
+		if (baseDi && (baseDi.type === 'bridge' || baseDi.devtype === 'bridge') && Array.isArray(baseDi['bridge-members'])) {
+			bridgePorts(baseDi, iface).forEach(function (p) { addPort(p, iface); });
+			return;
+		}
+		if (di && di.conduit && di.conduit !== name && di.conduit !== base) {
+			markDev(di.conduit, iface, seen);
+			return;
+		}
+		addPort(base, iface);
+	}
+
+	function markIface(i) {
+		if (!i) return;
+		var proto = String(i.proto || '').toLowerCase();
+		var l3 = String(i.l3_device || '');
+		/* PPPoE's l3_device is pppoe-wan; its device is the real physical port. */
+		if (/ppp/i.test(proto) || /^ppp/i.test(l3)) {
+			if (i.device) markDev(i.device, i);
+			return;
+		}
+		var cands = [];
+		if (i.device) cands.push(i.device);
+		if (i.l3_device && i.l3_device !== i.device) cands.push(i.l3_device);
+		if (i.ifname) cands.push(i.ifname);
+		cands.forEach(function (n) { markDev(n, i); });
+	}
+
+	pathUplinks(d).forEach(function (u) {
+		if (!u || !u.iface) return;
+		var i = byName[u.iface] || (d.main && d.main.interface === u.iface ? d.main : null);
+		if (!i || i.up === false) return;
+		/* LAN-only gateways: only call it an uplink when the LAN really has a gateway. */
+		if (!d.isWan && !(i.defaultroute || ifaceGateway(i))) return;
+		markIface(i);
+	});
+	return map;
+}
+
 function portList(d) {
 	var skip = /^(lo|ifb\d*|teql\d*|gre\d*|gretap\d*|sit\d*|ip6tnl\d*|tun\d*|tap\d*|wg\d*|docker\d*|veth.*|br-.*|bond.*|ppp\d*|pppoe.*|rmnet.*)$/i;
 	var all = {};
@@ -2504,15 +2638,18 @@ function portList(d) {
 	if (!names.length && !usbPorts.length)
 		return '<div class="ls-empty">未发现网络端口</div>';
 
+	var uplinks = portUplinkMap(d);
 	var tiles = names.map(function (n) {
 		var up = portIsUp(n, d);
 		var label = portLabel(n);
 		var sub = portSubLabel(n, d, up);
 		var pct = portFillPct(n, d, up);
 		var ico = portIcon(n);
-		return '<div class="ls-port' + (up ? ' up' : '') + '" data-port="' + esc(n) + '" tabindex="0" role="button" aria-label="' + esc(label) + ' 接口信息">' +
+		var ul = uplinks[n] || [];
+		return '<div class="ls-port' + (up ? ' up' : '') + (ul.length ? ' uplink' : '') + '" data-port="' + esc(n) + '" tabindex="0" role="button" aria-label="' + esc(label) + (ul.length ? ' 上行链路' : '') + ' 接口信息">' +
 			'<span class="ls-port-ico">' + ico + '</span>' +
 			'<span class="ls-port-name">' + esc(label) + '</span>' +
+			(ul.length ? '<span class="ls-port-uplink" title="上行链路：' + esc(ul.join(' / ')) + '">上行链路</span>' : '') +
 			'<span class="ls-port-state">' + esc(sub) + '</span>' +
 			'<span class="ls-port-bar"><i style="width:' + pct.toFixed(0) + '%"></i></span></div>';
 	});
