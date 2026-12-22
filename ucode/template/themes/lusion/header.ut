@@ -31,6 +31,17 @@
 	let cur_slug = replace(cur_media, /^\/luci-static\//, '');
 	let cur_theme = (cur_slug == 'lusion' || !length(cur_slug)) ? 'Lusion' : cur_slug;
 
+	/* Some apps (e.g. luci-app-maofan) register admin/dashboard as a visible
+	   default landing page. Keep Lusion's own dashboard as the root entry. */
+	const lusion_path = join('/', ctx.request_path ?? []);
+	const lusion_method = http.getenv('REQUEST_METHOD') ?? 'GET';
+	if ((lusion_method == 'GET' || lusion_method == 'HEAD') &&
+	    (lusion_path == '' || lusion_path == 'admin' || lusion_path == 'admin/dashboard') &&
+	    dispatcher.lookup('admin/lusion/overview')) {
+		http.redirect(dispatcher.build_url('admin/lusion/overview'));
+		return;
+	}
+
 	http.prepare_content('text/html; charset=UTF-8');
 -%}
 
