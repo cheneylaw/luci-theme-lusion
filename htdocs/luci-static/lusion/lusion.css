@@ -2580,6 +2580,30 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 }
 .ls-info-row .v.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11.5px; }
 .ls-info-row .v .ls-pill { font-size: 11px; padding: 2px 8px; }
+.ls-nat-box { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; vertical-align: middle; }
+.ls-nat-refresh {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	flex: none;
+	border-radius: 50%;
+	border: 1px solid var(--ls-line);
+	background: var(--ls-chip-bg);
+	color: var(--ls-text-2);
+	cursor: pointer;
+	transition: color .15s, background .15s, border-color .15s;
+}
+.ls-nat-refresh svg { width: 13px; height: 13px; }
+.ls-nat-refresh:hover:not(:disabled) { color: var(--ls-accent); border-color: rgba(91, 124, 250, .45); background: var(--ls-active); }
+.ls-nat-refresh:disabled { opacity: .45; cursor: default; }
+.ls-nat-refresh.spinning svg { animation: ls-nat-spin .8s linear infinite; }
+@keyframes ls-nat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+	.ls-nat-refresh.spinning svg { animation: none; }
+}
 
 /* PON optical module horizontal strip */
 .ls-pon-row {

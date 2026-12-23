@@ -7,7 +7,65 @@
 -- same local UDP socket is reused for mapping tests. The socket prefers the
 -- fixed local port range 45770-45779 so an mwan3 rule can pin probe traffic to
 -- one WAN on multi-WAN setups and keep NAT type results stable. Runs
--- asynchronously from the dashboard and is cached per WAN address.
+-- asynchronously from the dashboard.
+
+-- Arguments:
+--   check <wan-id> <wan-uptime>  reuse the cached result while the WAN session
+--                                is unchanged (default mode)
+--   force <wan-id> <wan-uptime>  run a fresh probe and replace the cache
+--
+-- The cache lives in /tmp (cleared on reboot) and records the WAN session
+-- start derived from os.time() - interface uptime, so a PPPoE redial or WAN
+-- reconnect invalidates it automatically even when the IP stays the same.
+local CACHE_FILE = "/tmp/lusion-nat-cache"
+local CACHE_TMP = "/tmp/lusion-nat-cache.tmp"
+local mode = (arg and arg[1]) or "check"
+local wan_id = (arg and arg[2]) or ""
+local wan_uptime = tonumber((arg and arg[3]) or "")
+local probe_started_epoch = os.time()
+
+local function read_cache()
+	local f = io.open(CACHE_FILE, "r")
+	if not f then return nil end
+	local line = f:read("*l")
+	f:close()
+	if not line then return nil end
+	local id, up, started, typ = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]+)$")
+	if not id or not typ then return nil end
+	return { id = id, up = tonumber(up), started = tonumber(started), type = typ }
+end
+
+local function write_cache(typ)
+	if wan_id == "" then return end
+	local started = ""
+	if wan_uptime then
+		started = tostring(probe_started_epoch - wan_uptime)
+	end
+	local f = io.open(CACHE_TMP, "w")
+	if not f then return end
+	f:write(wan_id, "\t", wan_uptime and tostring(wan_uptime) or "", "\t", started, "\t", typ, "\n")
+	f:close()
+	os.rename(CACHE_TMP, CACHE_FILE)
+end
+
+local function finish(typ)
+	write_cache(typ)
+	print(typ)
+	os.exit(0)
+end
+
+local function cache_is_valid(c)
+	if not c or c.id ~= wan_id then return false end
+	if not wan_uptime or wan_uptime < 0 then return true end
+	if c.up and wan_uptime + 2 < c.up then return false end
+	if c.started then
+		-- If the interface was redialed its uptime resets, so the inferred
+		-- session start jumps forward even when wall-clock time moved on.
+		local current_started = os.time() - wan_uptime
+		if current_started > c.started + 8 then return false end
+	end
+	return true
+end
 
 -- No default IPv4 route means STUN probes cannot leave the box; avoid slow DNS.
 local rf = io.open("/proc/net/route", "r")
@@ -27,10 +85,17 @@ if rf then
 	end
 end
 
+if mode ~= "force" and wan_id ~= "" then
+	local cached = read_cache()
+	if cache_is_valid(cached) then
+		print(cached.type)
+		os.exit(0)
+	end
+end
+
 local ok, nixio = pcall(require, "nixio")
 if not ok or not nixio or not nixio.socket then
-	print("unknown")
-	os.exit(0)
+	finish("unknown")
 end
 
 local function bxor(a, b)
@@ -122,8 +187,7 @@ if not sock then
 	sock = bind_socket(0)
 end
 if not sock then
-	print("unknown")
-	os.exit(0)
+	finish("unknown")
 end
 sock:setopt("socket", "rcvtimeo", 1)
 
@@ -209,8 +273,7 @@ end
 
 if #seen < 2 then
 	sock:close()
-	print("unknown")
-	os.exit(0)
+	finish("unknown")
 end
 
 local port_count, max_same = {}, 0
@@ -222,8 +285,7 @@ end
 
 if max_same < 2 then
 	sock:close()
-	print("symmetric")
-	os.exit(0)
+	finish("symmetric")
 end
 
 local function change_test(list, change, retries)
@@ -266,9 +328,9 @@ sock:close()
 if ur then ur:close() end
 
 if fullcone then
-	print("fullcone")
+	finish("fullcone")
 elseif restricted then
-	print("restricted")
+	finish("restricted")
 else
-	print("cone")
+	finish("cone")
 end

@@ -130,6 +130,9 @@ var UI_EN_MAP = {
 	'测速中': 'Testing',
 	'超时': 'Timeout',
 	'检测中': 'Detecting',
+	'重新检测 NAT 类型': 'Re-detect NAT type',
+	'正在检测 NAT 类型': 'Detecting NAT type',
+	'无可用 WAN 连接': 'No WAN connection available',
 	'全锥形 NAT': 'Full Cone NAT',
 	'受限锥形 NAT': 'Restricted Cone NAT',
 	'端口受限 NAT': 'Port Restricted NAT',
@@ -1288,6 +1291,9 @@ function collect() {
 		});
 		state.prevPorts = nextPorts;
 		state.d = d;
+		/* Check the router-side NAT cache right away; a hit returns in a few
+		 * milliseconds without waiting for the gateway latency probe. */
+		queueNatProbe(d);
 
 		state.pon = d.pon;
 
@@ -2496,29 +2502,70 @@ function natKey(d) {
 	var gw = wanGateway(d) || ifaceGateway(m);
 	if (!gw) return '';
 	var dev = m.l3_device || m.device || '';
-	return ip + '|' + dev;
+	return ip + '|' + gw + '|' + dev;
 }
 
-function natHtml() {
-	var key = state.d ? natKey(state.d) : '';
-	if (!key)
-		return '<span class="ls-pill" id="ls-nat-val">--</span>';
-	if (!state.nat || state.nat.key !== key)
-		return '<span class="ls-pill" id="ls-nat-val">检测中</span>';
-	var info = NAT_TYPES[state.nat.type] || NAT_TYPES.unknown;
-	return '<span class="ls-pill ' + info.cls + '" id="ls-nat-val" title="' + esc(info.hint) + '">' + esc(info.label) + '</span>';
+function natUptime(d) {
+	var u = d && d.main ? parseInt(d.main.uptime, 10) : NaN;
+	return isNaN(u) || u < 0 ? null : u;
+}
+
+function natSessionStart(up) {
+	return up == null ? null : Date.now() / 1000 - up;
+}
+
+/* The router-side cache also checks the WAN uptime progression; this in-page
+ * check catches a redial while the dashboard stays open. */
+function natValid(d, n) {
+	if (!n) return false;
+	var key = natKey(d);
+	if (!key || n.key !== key) return false;
+	var up = natUptime(d);
+	if (up != null && n.uptime != null) {
+		if (up + 2 < n.uptime) return false;
+		if (n.started != null && Date.now() / 1000 - up > n.started + 8) return false;
+	}
+	return true;
+}
+
+function setNatState(d, type) {
+	var up = natUptime(d);
+	state.nat = {
+		key: natKey(d),
+		uptime: up,
+		started: natSessionStart(up),
+		type: NAT_TYPES[type] ? type : 'unknown',
+		t: Date.now()
+	};
+}
+
+function natHtml(d) {
+	d = d || state.d;
+	var key = d ? natKey(d) : '';
+	var pill;
+	if (!key) {
+		pill = '<span class="ls-pill off" id="ls-nat-val">--</span>';
+	} else if (state.natBusy || !natValid(d, state.nat)) {
+		pill = '<span class="ls-pill" id="ls-nat-val">检测中</span>';
+	} else {
+		var info = NAT_TYPES[state.nat.type] || NAT_TYPES.unknown;
+		pill = '<span class="ls-pill ' + info.cls + '" id="ls-nat-val" title="' + esc(info.hint) + '">' + esc(info.label) + '</span>';
+	}
+	var tip = !key ? '无可用 WAN 连接' : (state.natBusy ? '正在检测 NAT 类型' : '重新检测 NAT 类型');
+	var disabled = !key || state.natBusy;
+	return '<span class="ls-nat-box" id="ls-nat-box">' + pill +
+		'<button type="button" class="ls-nat-refresh' + (state.natBusy ? ' spinning' : '') + '" id="ls-nat-refresh" data-nat-refresh title="' + esc(tip) + '" aria-label="' + esc(tip) + '"' + (disabled ? ' disabled' : '') + '>' + ICON.refresh + '</button></span>';
 }
 
 function refreshNatDom() {
-	var el = document.getElementById('ls-nat-val');
-	if (el) el.outerHTML = natHtml();
+	var el = document.getElementById('ls-nat-box');
+	if (el) el.outerHTML = natHtml(state.d);
 }
 
 function queueNatProbe(d) {
 	var key = natKey(d);
 	if (!key) return;
-	var ttl = state.nat && state.nat.type === 'unknown' ? 30000 : 600000;
-	if (state.nat && state.nat.key === key && Date.now() - state.nat.t < ttl) return;
+	if (natValid(d, state.nat)) return;
 	if (state.natBusy || state.natTimer) return;
 	state.natTimer = setTimeout(function () {
 		state.natTimer = null;
@@ -2526,26 +2573,46 @@ function queueNatProbe(d) {
 	}, 200);
 }
 
-function maybeRefreshNat(d) {
+function runNatProbe(force) {
+	var d = state.d;
 	var key = natKey(d);
-	if (!key) return;
-	var ttl = state.nat && state.nat.type === 'unknown' ? 30000 : 600000;
-	if (state.nat && state.nat.key === key && Date.now() - state.nat.t < ttl) return;
-	if (state.natBusy) return;
-	if (state.nat && state.nat.key !== key) state.nat = null;
+	if (!key || state.natBusy) return;
+	var up = natUptime(d);
+	var started = natSessionStart(up);
+	var args = [force ? 'force' : 'check', key, up == null ? '' : String(up)];
 	state.natBusy = true;
-	fs.exec('/usr/libexec/lusion-nat').then(function (res) {
+	if (force) state.nat = null;
+	refreshNatDom();
+	fs.exec('/usr/libexec/lusion-nat', args).then(function (res) {
 		var txt = res && res.stdout ? String(res.stdout).trim().split(/\s+/)[0] : '';
-		var type = NAT_TYPES[txt] ? txt : 'unknown';
-		if (!state.d || natKey(state.d) === key)
-			state.nat = { key: key, type: type, t: Date.now() };
+		var cur = state.d;
+		var curStarted = cur ? natSessionStart(natUptime(cur)) : null;
+		var reset = started != null && curStarted != null && curStarted > started + 8;
+		if (!cur || (natKey(cur) === key && !reset))
+			setNatState(cur || d, NAT_TYPES[txt] ? txt : 'unknown');
 	}).catch(function () {
 		if (!state.d || natKey(state.d) === key)
-			state.nat = { key: key, type: 'unknown', t: Date.now() };
+			setNatState(state.d, 'unknown');
 	}).then(function () {
 		state.natBusy = false;
 		refreshNatDom();
 	});
+}
+
+function maybeRefreshNat(d) {
+	var key = natKey(d);
+	if (!key) return;
+	if (natValid(d, state.nat)) return;
+	if (state.natBusy) return;
+	if (state.nat) state.nat = null;
+	runNatProbe(false);
+}
+
+function forceRefreshNat() {
+	if (state.natBusy) return;
+	var d = state.d;
+	if (!d || !natKey(d)) return;
+	runNatProbe(true);
 }
 
 function infoRow(ico, k, vHtml, mono, copyVal) {
@@ -2571,7 +2638,7 @@ function wanInfoBody(d) {
 		infoRow(ICON.globe, 'WAN IPv4', escV(ip4), true, ip4) +
 		infoRow(ICON.link, 'WAN 网关', escV(gw), true, gw) +
 		infoRow(ICON.pulse, '网关延迟', latencyHtml(), false, '') +
-		infoRow(ICON.nat, 'NAT 类型', natHtml(), false, '') +
+		infoRow(ICON.nat, 'NAT 类型', natHtml(d), false, '') +
 		infoRow(ICON.dns, 'DNS 1', escV(dns1), true, dns1) +
 		infoRow(ICON.dns, 'DNS 2', escV(dns2), true, dns2) +
 		infoRow(ICON.wan, 'IPv6', escV(v6), true, v6) +
@@ -3814,6 +3881,11 @@ return view.extend({
 
 		/* collapse buttons + traffic range tabs */
 		root.addEventListener('click', function (ev) {
+			var natBtn = ev.target.closest ? ev.target.closest('[data-nat-refresh]') : null;
+			if (natBtn) {
+				if (!natBtn.disabled) forceRefreshNat();
+				return;
+			}
 			var crow = ev.target.closest ? ev.target.closest('.ls-crow[data-client-key]') : null;
 			if (crow && !ev.target.closest('.ls-copy')) {
 				openClientDetail(crow.getAttribute('data-client-key'));
