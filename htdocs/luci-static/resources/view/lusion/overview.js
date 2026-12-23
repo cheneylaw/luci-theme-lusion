@@ -3674,10 +3674,10 @@ function pathHtml(d) {
 	}
 	var extraHtml = '';
 	if (ups.length > 1) {
-		extraHtml = '<div class="ls-path-extra"><span class="ls-path-extra-title">其他线路</span>' + ups.slice(1).map(function (u, i) {
+		extraHtml = '<div class="ls-path-extra"><div class="ls-path-tags"><span class="ls-path-extra-title">其他线路</span>' +
+				(ups.slice(1).some(function (u) { return u.defaultRoute; }) ? '<span class="ls-path-tag">默认路由</span>' : '') + '</div>' + ups.slice(1).map(function (u, i) {
 			return '<div class="ls-path-extra-line">' +
 				'<div class="ls-path-extra-head"><span class="k">' + esc(String(u.iface || 'WAN').toUpperCase()) + '</span>' +
-				(u.defaultRoute ? '<span class="ls-path-tag">默认路由</span>' : '') +
 				'<span class="ip mono">' + esc(u.ip || '--') + '</span></div>' +
 				'<div class="ls-path-rates small"><span class="ls-path-rate down" data-pv="extra-rx-' + i + '">↓ --</span><span class="ls-path-rate up" data-pv="extra-tx-' + i + '">↑ --</span></div>' +
 				'</div>';
