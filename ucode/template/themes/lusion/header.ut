@@ -25,6 +25,10 @@
 	if (css_st?.mtime)
 		lusion_css_v = lusion_version + '-' + css_st.mtime;
 
+	/* bust browser cache when any translation catalog is added or updated */
+	const i18n_st = stat('/usr/lib/lua/luci/i18n');
+	const i18n_v = i18n_st?.mtime ?? 0;
+
 	let cur_media = uci.get('luci', 'main', 'mediaurlbase') ?? '';
 	if (type(cur_media) != 'string')
 		cur_media = '';
@@ -72,7 +76,7 @@
 		{% if (css): %}
 		<style title="text/css">{{ css }}</style>
 		{% endif %}
-		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}"></script>
+		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}?v={{ i18n_v }}"></script>
 		<script src="{{ resource }}/cbi.js"></script>
 	</head>
 
