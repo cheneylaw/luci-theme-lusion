@@ -3450,7 +3450,11 @@ return view.extend({
 			state.d = next;
 			syncClientDetail(next);
 			updatePath(root, next);
-			if ((el = $('ls-ports-body')) && setHtmlCached(el, portList(next))) refreshPortTip();
+			if ((el = $('ls-ports-body'))) {
+				setHtmlCached(el, portList(next));
+				/* Port tile HTML only changes on link state; rates update every poll. */
+				refreshPortTip();
+			}
 
 			var ponCard = $('ls-pon-card');
 			if (ponCard) {
