@@ -188,15 +188,37 @@ function parseCpu(text) {
 	if (!text) return null;
 	var m = text.match(/^cpu\s+(.+)$/m);
 	if (!m) return null;
-	var cores = 0;
+	function parseFields(str) {
+		var f = str.trim().split(/\s+/).map(Number);
+		return {
+			idle: (f[3] || 0) + (f[4] || 0),
+			total: f.reduce(function (a, b) { return a + (b || 0); }, 0)
+		};
+	}
+	var agg = parseFields(m[1]);
+	if (!agg.total) return null;
+	var perCore = [];
 	text.split('\n').forEach(function (line) {
-		if (/^cpu\d+\s/.test(line)) cores++;
+		var cm = line.match(/^cpu(\d+)\s+(.+)$/);
+		if (!cm) return;
+		var c = parseFields(cm[2]);
+		if (c.total)
+			perCore.push({ id: cm[1], idle: c.idle, total: c.total });
 	});
-	var f = m[1].trim().split(/\s+/).map(Number);
-	var idle = (f[3] || 0) + (f[4] || 0);
-	var total = f.reduce(function (a, b) { return a + (b || 0); }, 0);
-	if (!total) return null;
-	return { idle: idle, total: total, cores: cores || null };
+	return { idle: agg.idle, total: agg.total, cores: perCore.length || null, perCore: perCore };
+}
+
+/* x86 machines keep the compact aggregate bar; ARM and other embedded SoCs
+ * show one row per core. Board metadata is authoritative, with /proc/cpuinfo
+ * checks as a fallback for builds that leave board.system generic. */
+function isX86Arch(board, cpuinfo) {
+	var b = board || {};
+	var hint = [b.system, b.architecture, b.model, b.board_name].filter(Boolean).join(' ');
+	if (/x86|amd64/i.test(hint)) return true;
+	var txt = String(cpuinfo || '');
+	if (/^vendor_id\s*:\s*(?:GenuineIntel|AuthenticAMD|HygonGenuine|CentaurHauls)/im.test(txt)) return true;
+	if (/^flags\s*:.*\b(?:lm|pae)\b/im.test(txt) && !/^CPU (?:architecture|implementer|part)\s*:/im.test(txt)) return true;
+	return false;
 }
 
 function parseFreq(khz) {
@@ -818,14 +840,32 @@ function collect() {
 		d.clients = buildClientList(d);
 
 		var cpu = parseCpu(r[5]);
-		if (cpu && state.prevCpu) {
-			var dt = cpu.total - state.prevCpu.total;
-			var di = cpu.idle - state.prevCpu.idle;
+		var prevCpu = state.prevCpu;
+		d.cpuX86 = isX86Arch(r[0], r[19]);
+		if (cpu && prevCpu) {
+			var dt = cpu.total - prevCpu.total;
+			var di = cpu.idle - prevCpu.idle;
 			d.cpu = dt > 0 ? Math.max(0, Math.min(100, (1 - di / dt) * 100)) : null;
 		} else {
 			d.cpu = null;
 		}
-		if (cpu) state.prevCpu = cpu;
+		if (cpu) {
+			var prevCoreMap = {};
+			((prevCpu && prevCpu.perCore) || []).forEach(function (c) { prevCoreMap[c.id] = c; });
+			d.cpuCoresUsage = (cpu.perCore || []).map(function (c) {
+				var p = prevCoreMap[c.id];
+				var pct = null;
+				if (p) {
+					var cdt = c.total - p.total;
+					var cdi = c.idle - p.idle;
+					if (cdt > 0) pct = Math.max(0, Math.min(100, (1 - cdi / cdt) * 100));
+				}
+				return { id: c.id, pct: pct };
+			});
+			state.prevCpu = cpu;
+		} else {
+			d.cpuCoresUsage = null;
+		}
 		d.cpuCores = cpu && cpu.cores ? cpu.cores : null;
 
 		var pick = pickMain(d.ifaces);
@@ -966,6 +1006,20 @@ function fmtPair(usedBytes, totalBytes) {
 	return u + ' / ' + t;
 }
 
+function cpuCoreRowsHtml(cores) {
+	var multi = cores.length >= 3;
+	return '<div class="ls-hw-cores' + (multi ? ' is-multi' : '') + '">' + cores.map(function (c) {
+		var pct = c.pct != null ? Math.max(0, Math.min(100, Number(c.pct))) : null;
+		var tone = pct == null ? '' : (pct >= 80 ? ' tone-danger' : (pct >= 60 ? ' tone-warn' : ''));
+		var fillCls = 'ls-hw-core-fill' + tone + (pct == null ? ' is-empty' : (pct <= 0 ? ' is-zero' : ''));
+		var pctTxt = pct == null ? '--' : pct.toFixed(0) + '%';
+		return '<div class="ls-hw-core" title="核心 ' + esc(c.id) + ' 占用 ' + esc(pctTxt) + '">' +
+			'<span class="ls-hw-core-k">C' + esc(c.id) + '</span>' +
+			'<div class="ls-hw-core-track"><div class="' + fillCls + '" style="width:' + (pct == null ? 0 : pct).toFixed(1) + '%"></div></div>' +
+			'<strong class="ls-hw-core-v">' + esc(pctTxt) + '</strong></div>';
+	}).join('') + '</div>';
+}
+
 function resourcesBody(d) {
 	var cpu = d.cpu != null ? d.cpu : null;
 	var cpuPct = cpu != null ? Math.max(0, Math.min(100, cpu)) : null;
@@ -1015,13 +1069,29 @@ function resourcesBody(d) {
 	if (!tempGauges) tempGauges = '<span class="ls-hw-temp-empty">此设备未提供温度</span>';
 	var tempCls = 'ls-hw-temp-grid' + ((temp != null && hasWifiTemp) ? '' : ' is-single');
 
-	var html = '<div class="ls-hw">' +
-		'<div class="ls-hw-row ls-hw-metric">' +
+	var coresUsage = Array.isArray(d.cpuCoresUsage) ? d.cpuCoresUsage : null;
+	var cpuRow;
+	if (!d.cpuX86 && coresUsage && coresUsage.length) {
+		cpuRow = '<div class="ls-hw-row ls-hw-cpu">' +
+			'<div class="ls-hw-cpu-head">' +
+				'<span class="ls-hw-label">CPU</span>' +
+				'<strong class="ls-hw-pct">' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong>' +
+				'<span class="ls-hw-cpu-note">总占用</span>' +
+				'<span class="ls-hw-right" title="' + esc(cpuSpec) + '">' + esc(cpuSpec) + '</span>' +
+			'</div>' +
+			cpuCoreRowsHtml(coresUsage) +
+		'</div>';
+	} else {
+		cpuRow = '<div class="ls-hw-row ls-hw-metric">' +
 			'<span class="ls-hw-label">CPU</span>' +
 			'<strong class="ls-hw-pct">' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong>' +
 			'<div class="ls-hw-segs">' + segs + '</div>' +
 			'<span class="ls-hw-right" title="' + esc(cpuSpec) + '">' + esc(cpuSpec) + '</span>' +
-		'</div>' +
+		'</div>';
+	}
+
+	var html = '<div class="ls-hw">' +
+		cpuRow +
 		'<div class="ls-hw-row ls-hw-metric">' +
 			'<span class="ls-hw-label">内存</span>' +
 			'<strong class="ls-hw-pct">' + (memPct != null ? memPct.toFixed(0) + '%' : '--') + '</strong>' +
