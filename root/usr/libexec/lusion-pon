@@ -7,6 +7,7 @@
 #   2. /tmp/lusion/pon.json   — volatile data refreshed by the hook/daemon
 #   3. /etc/lusion/pon.json   — static data written by the user
 #   4. built-in probes       — zte-ponctl (ZTE) / ponctl or xpon sysfs (Airoha)
+#                              / RTL9617C platform sysfs (Realtek)
 #   5. auto detection         — netdev / sysfs PON nodes (presence only)
 #   6. UCI lusion.main.pon    — auto | 0 (disabled) | 1 (force present)
 #
@@ -60,6 +61,17 @@ fi
 # Uses ponctl when available, then falls back to upstream net/xpon sysfs.
 if [ -x /usr/libexec/lusion-pon-airoha ]; then
 	OUT=$(/usr/libexec/lusion-pon-airoha 2>/dev/null)
+	case "$OUT" in
+		*'"present":true'*)
+			printf '%s\n' "$OUT"
+			exit 0
+			;;
+	esac
+fi
+
+# 3d. built-in Realtek RTL9617C PON probe (platform *.pon sysfs node)
+if [ -x /usr/libexec/lusion-pon-rtl9617c ]; then
+	OUT=$(/usr/libexec/lusion-pon-rtl9617c 2>/dev/null)
 	case "$OUT" in
 		*'"present":true'*)
 			printf '%s\n' "$OUT"

@@ -110,13 +110,13 @@ do_uninstall() {
 		if [ -f /usr/share/lusion/files.list ]; then
 			while read -r f; do
 				case "$f" in
-					/www/luci-static/lusion/*|/www/luci-static/resources/menu-lusion.js|/www/luci-static/resources/view/lusion/*|/usr/share/ucode/luci/template/themes/lusion/*|/usr/libexec/lusion-pon|/etc/uci-defaults/85_luci-theme-lusion|/usr/share/luci/menu.d/luci-theme-lusion.json|/usr/share/rpcd/acl.d/luci-theme-lusion.json|/usr/share/lusion/*|/lib/upgrade/keep.d/luci-theme-lusion)
+					/www/luci-static/lusion/*|/www/luci-static/resources/menu-lusion.js|/www/luci-static/resources/view/lusion/*|/usr/share/ucode/luci/template/themes/lusion/*|/usr/libexec/lusion-*|/etc/uci-defaults/85_luci-theme-lusion|/usr/share/luci/menu.d/luci-theme-lusion.json|/usr/share/rpcd/acl.d/luci-theme-lusion.json|/usr/share/lusion/*|/lib/upgrade/keep.d/luci-theme-lusion)
 						rm -f "$f" ;;
 				esac
 			done < /usr/share/lusion/files.list
 		fi
 		rm -rf /www/luci-static/lusion /www/luci-static/resources/view/lusion /usr/share/ucode/luci/template/themes/lusion /usr/share/lusion 2>/dev/null
-		rm -f /www/luci-static/resources/menu-lusion.js /usr/libexec/lusion-pon /etc/uci-defaults/85_luci-theme-lusion \
+		rm -f /www/luci-static/resources/menu-lusion.js /usr/libexec/lusion-* /etc/uci-defaults/85_luci-theme-lusion \
 		      /usr/share/luci/menu.d/luci-theme-lusion.json /usr/share/rpcd/acl.d/luci-theme-lusion.json /lib/upgrade/keep.d/luci-theme-lusion 2>/dev/null
 	fi
 	restore_theme
@@ -175,7 +175,7 @@ else
 	[ -s "$FILES" ] || die "文件包为空"
 	log "以文件方式安装（适用于 apk 固件 / 无 opkg 环境）..."
 	( cd / && tar -xzf "$FILES" ) || die "解压失败（需要足够空间与 / 写权限）"
-	chmod 755 /usr/libexec/lusion-pon /etc/uci-defaults/85_luci-theme-lusion 2>/dev/null
+	chmod 755 /usr/libexec/lusion-* /etc/uci-defaults/85_luci-theme-lusion 2>/dev/null
 fi
 
 # Register / enable
