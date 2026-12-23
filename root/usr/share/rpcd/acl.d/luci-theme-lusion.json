@@ -1,6 +1,6 @@
 {
 	"luci-theme-lusion": {
-		"description": "Lusion theme: read-only dashboard data and interface language switch",
+		"description": "Lusion theme: dashboard data, connection list/flow-graph, static DHCP lease, device metadata, Wake-on-LAN and interface language switch",
 		"read": {
 			"ubus": {
 				"system": [
@@ -35,6 +35,12 @@
 				"luci.vantage": [
 					"wired",
 					"wireless"
+				],
+				"luci.lusion": [
+					"connections",
+					"static_ip_get",
+					"device_meta_get",
+					"device_get"
 				]
 			},
 			"file": {
@@ -139,6 +145,27 @@
 				],
 				"/usr/libexec/lusion-device-names": [
 					"exec"
+				],
+				"/usr/libexec/lusion-connections": [
+					"exec"
+				],
+				"/usr/libexec/lusion-stations": [
+					"exec"
+				],
+				"/usr/libexec/lusion-static-ip": [
+					"exec"
+				],
+				"/usr/libexec/lusion-device-meta": [
+					"exec"
+				],
+				"/usr/libexec/lusion-wol": [
+					"exec"
+				],
+				"/proc/net/nf_conntrack": [
+					"read"
+				],
+				"/proc/net/nf_conntrack_count": [
+					"read"
 				]
 			},
 			"uci": [
@@ -151,6 +178,15 @@
 				"uci": [
 					"set",
 					"commit"
+				],
+				"luci.lusion": [
+					"static_ip_save",
+					"device_meta_save",
+					"device_save",
+					"wake"
+				],
+				"luci.wolultra": [
+					"wake"
 				]
 			},
 			"uci": [
@@ -158,6 +194,15 @@
 			],
 			"file": {
 				"/usr/libexec/lusion-device-names": [
+					"exec"
+				],
+				"/usr/libexec/lusion-static-ip": [
+					"exec"
+				],
+				"/usr/libexec/lusion-device-meta": [
+					"exec"
+				],
+				"/usr/libexec/lusion-wol": [
 					"exec"
 				]
 			}

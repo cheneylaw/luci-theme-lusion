@@ -997,6 +997,7 @@ var state = {
 	wiredHosts: [],
 	clientTraffic: {},
 	deviceNames: {},
+	deviceMeta: {},
 	detail: null,
 	collapsed: (function () {
 		try {
@@ -1604,6 +1605,8 @@ function remoteIcon(res) {
 }
 
 function pickHostIcon(res, mac, hostname) {
+	var custom = metaIcon(mac);
+	if (custom) return custom;
 	var kind = hostKindFromName(hostname);
 	var slug = res && res.slug;
 	var brand = !!(res && res.src && slug && [ 'computer', 'phone', 'fnos', 'router' ].indexOf(slug) < 0);
@@ -1707,7 +1710,7 @@ function parseArpClients(res) {
 }
 
 function parseClientNetMap(res) {
-	var out = { ports: {}, stations: {}, online: null, neigh: {}, hasNeigh: false, presence: {} };
+	var out = { ports: {}, stations: {}, station_info: {}, online: null, neigh: {}, hasNeigh: false, presence: {} };
 	if (!res || res.code !== 0 || !res.stdout) return out;
 	var txt = String(res.stdout).trim();
 	var a = txt.indexOf('{'), b = txt.lastIndexOf('}');
@@ -1716,6 +1719,7 @@ function parseClientNetMap(res) {
 		var obj = JSON.parse(txt.slice(a, b + 1));
 		if (obj && obj.ports && typeof obj.ports === 'object') out.ports = obj.ports;
 		if (obj && obj.stations && typeof obj.stations === 'object') out.stations = obj.stations;
+		if (obj && obj.station_info && typeof obj.station_info === 'object') out.station_info = obj.station_info;
 		if (obj && Array.isArray(obj.online)) out.online = obj.online.map(function (m) { return String(m || '').toUpperCase(); });
 		if (obj && obj.neigh && typeof obj.neigh === 'object') out.neigh = obj.neigh;
 		if (obj && obj.has_neigh != null) out.hasNeigh = !!Number(obj.has_neigh);
@@ -1923,6 +1927,13 @@ function clientConnInfo(mac, d, online) {
 	var ports = (d && d.netMap && d.netMap.ports) || {};
 	var legacy = (d && d.clientPorts) || {};
 	var ifname = stations[key] || ports[key] || legacy[key] || '';
+	var meta = deviceMetaFor(key);
+	var customAccess = meta && meta.access && meta.access !== 'auto' ? meta.access : '';
+	if (customAccess) {
+		if (customAccess === 'wired') return { txt: '有线', sub: '', icon: ICON.ethernet, title: '有线（自定义）' };
+		if (customAccess === 'wifi') return { txt: 'Wi-Fi', sub: '', icon: ICON.wifi, title: 'Wi-Fi（自定义）' };
+		return { txt: 'Wi-Fi', sub: String(customAccess).toUpperCase(), icon: ICON.wifi, title: 'Wi-Fi · ' + String(customAccess).toUpperCase() + '（自定义）' };
+	}
 	if (/^wlan0$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '2.4G', icon: ICON.wifi, title: 'Wi-Fi · 2.4G（' + ifname + '）' };
 	if (/^wlan1$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '5G', icon: ICON.wifi, title: 'Wi-Fi · 5G（' + ifname + '）' };
 	if (/^(wlan|ra\d|rax\d|wl|phy\d+-ap)/i.test(ifname)) return { txt: 'Wi-Fi', sub: String(ifname).toUpperCase(), icon: ICON.wifi, title: 'Wi-Fi · ' + String(ifname).toUpperCase() };
@@ -1978,16 +1989,61 @@ function parseDeviceNames(stdout) {
 	return out;
 }
 
+function parseDeviceMeta(stdout) {
+	try {
+		var raw = JSON.parse(String(stdout || '{}'));
+		if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+		var names = {}, meta = {};
+		Object.keys(raw).forEach(function (mac) {
+			var k = String(mac || '').toUpperCase();
+			if (!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(k)) return;
+			var item = raw[mac] || {};
+			if (item.name) names[k] = String(item.name);
+			meta[k] = { icon: String(item.icon || 'auto'), access: String(item.access || 'auto') };
+		});
+		return { names: names, meta: meta };
+	} catch (e) { return null; }
+}
+
 function loadDeviceNames() {
-	return fs.exec('/usr/libexec/lusion-device-names').catch(function () { return null; }).then(function (res) {
-		state.deviceNames = (res && res.code === 0) ? parseDeviceNames(res.stdout) : {};
-		return state.deviceNames;
+	return fs.exec('/usr/libexec/lusion-device-meta', [ 'get' ]).catch(function () { return null; }).then(function (res) {
+		if (res && res.code === 0) {
+			var parsed = parseDeviceMeta(res.stdout);
+			if (parsed) {
+				state.deviceNames = parsed.names;
+				state.deviceMeta = parsed.meta;
+				return state.deviceNames;
+			}
+		}
+		return fs.exec('/usr/libexec/lusion-device-names').catch(function () { return null; }).then(function (old) {
+			state.deviceNames = (old && old.code === 0) ? parseDeviceNames(old.stdout) : {};
+			state.deviceMeta = {};
+			return state.deviceNames;
+		});
 	});
 }
 
 function deviceAlias(mac) {
 	var k = String(mac || '').toUpperCase();
 	return (state.deviceNames && state.deviceNames[k]) || '';
+}
+
+function deviceMetaFor(mac) {
+	var k = String(mac || '').toUpperCase();
+	return (state.deviceMeta && state.deviceMeta[k]) || null;
+}
+
+var META_ICON_KIND = {
+	phone: 'phone', tablet: 'phone', laptop: 'computer', desktop: 'computer',
+	tv: 'tv', nas: 'nas', camera: 'camera', speaker: 'speaker',
+	printer: 'printer', game: 'console', router: 'router', iot: 'iot'
+};
+
+function metaIcon(mac) {
+	var meta = deviceMetaFor(mac);
+	if (!meta || !meta.icon || meta.icon === 'auto') return null;
+	var kind = META_ICON_KIND[meta.icon];
+	return kind ? localIcon(kind) : null;
 }
 
 function clientDisplayName(c) {
@@ -2013,6 +2069,8 @@ function clientDetailEditNote(draft) {
 
 function clientDetailIcon(c) {
 	var mac = String((c && c.macaddr) || '').toUpperCase();
+	var custom = metaIcon(mac);
+	if (custom) return custom.html;
 	var kind = hostKindFromName(((c && c.hostname) || '') + ' ' + deviceAlias(mac));
 	if (kind === 'camera') return ICON.camera;
 	if (kind === 'speaker') return ICON.speaker;
@@ -2055,6 +2113,21 @@ function clientDetailInnerHtml() {
 	var mac = String(c.macaddr || '').toUpperCase();
 	var conn = clientConnInfo(mac, d, online);
 	var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
+	var sinfo = (d.netMap && d.netMap.station_info && (d.netMap.station_info[mac] || d.netMap.station_info[mac.toLowerCase()])) || null;
+	var wifiSection = '';
+	if (sinfo) {
+		var sigTxt = sinfo.signal != null ? (sinfo.signal + ' dBm' + (sinfo.snr != null ? ' · SNR ' + sinfo.snr + ' dB' : '')) : '--';
+		var rxTxt = sinfo.rx_rate != null ? (sinfo.rx_rate + ' Mbps') : '--';
+		var txTxt = sinfo.tx_rate != null ? (sinfo.tx_rate + ' Mbps') : '--';
+		var connTimeTxt = sinfo.connected_time != null && Number(sinfo.connected_time) > 0 ? fmtUptime(Number(sinfo.connected_time)) : '--';
+		wifiSection = '<div class="ls-cd-sec-label">无线信息' + (sinfo.wifi_gen ? ' · ' + esc(sinfo.wifi_gen) : '') + '</div>' +
+			'<div class="ls-cd-grid">' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.wifi + '信号</span><span class="v">' + esc(sigTxt) + '</span></div>' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.clock + '连接时长</span><span class="v mono' + (connTimeTxt === '--' ? ' is-muted' : '') + '">' + esc(connTimeTxt) + '</span></div>' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.down + '协商下行</span><span class="v">' + esc(rxTxt) + '</span></div>' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.up + '协商上行</span><span class="v">' + esc(txTxt) + '</span></div>' +
+			'</div>';
+	}
 	if (!online && conn.txt === '—') connTxt = '离线';
 	var tr = c.traffic || trafficForMac(mac, d);
 	var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
@@ -2129,6 +2202,7 @@ function clientDetailInnerHtml() {
 			'<div class="ls-cd-tile"><span class="k">' + conn.icon + '连接方式</span><span class="v">' + esc(connTxt) + '</span></div>' +
 			'<div class="ls-cd-tile"><span class="k">' + ICON.pulse + '实时速率</span><span class="v"><span class="down">↓ ' + rdown.v + ' ' + rdown.u + '</span> <small>·</small> <span class="up">↑ ' + rup.v + ' ' + rup.u + '</span></span></div>' +
 		'</div>' +
+		wifiSection +
 		'<div class="ls-cd-sec-label">在线记录</div>' +
 		'<div class="ls-cd-grid">' +
 			'<div class="ls-cd-tile"><span class="k">' + ICON.clock + '上线时间</span><span class="v mono' + (onlineAt ? '' : ' is-muted') + '">' + esc(onlineTxt) + '</span></div>' +

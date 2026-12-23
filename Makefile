@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-theme-lusion
 PKG_VERSION:=0.2.3
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_LICENSE:=Apache-2.0
 PKGARCH:=all
 
@@ -18,7 +18,7 @@ define Package/luci-theme-lusion
   CATEGORY:=LuCI
   SUBMENU:=Themes
   TITLE:=Lusion — glass-style LuCI theme
-  DEPENDS:=+luci-base
+  DEPENDS:=+luci-base +rpcd-mod-ucode +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +ucode-mod-socket
   PKGARCH:=all
 endef
 
