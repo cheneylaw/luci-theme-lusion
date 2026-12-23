@@ -3860,20 +3860,33 @@ body.ls-cd-open { overflow: hidden !important; }
 		min-width: 0;
 	}
 	body.ls-body .cbi-value:has(> .cbi-value-field > .cbi-checkbox) {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: 4px 8px;
 	}
 	body.ls-body .cbi-value:has(> .cbi-value-field > .cbi-checkbox) > .cbi-value-title {
-		order: 1;
-		flex: 1 1 auto;
+		grid-column: 2;
+		grid-row: 1;
+		align-self: center;
+		flex: none;
+		min-width: 0;
 		padding: 0;
+		text-align: left;
 	}
 	body.ls-body .cbi-value:has(> .cbi-value-field > .cbi-checkbox) > .cbi-value-field {
-		order: 0;
-		width: auto;
-		flex: none;
+		display: contents;
+	}
+	body.ls-body .cbi-value:has(> .cbi-value-field > .cbi-checkbox) > .cbi-value-field > :not(.cbi-value-description) {
+		grid-column: 1;
+		grid-row: 1;
+		align-self: center;
+	}
+	body.ls-body .cbi-value:has(> .cbi-value-field > .cbi-checkbox) > .cbi-value-field > .cbi-value-description {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		margin-top: 0;
+		text-align: left;
 	}
 	body.ls-body .cbi-value-field :is(
 		input[type="text"], input[type="password"], input[type="number"],
