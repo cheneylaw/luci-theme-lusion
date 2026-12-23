@@ -65,6 +65,9 @@
 				"/proc/net/dev": [
 					"read"
 				],
+				"/proc/net/nf_flowtable_summary": [
+					"read"
+				],
 				"/proc/sys/net/netfilter/nf_conntrack_count": [
 					"read"
 				],

@@ -169,6 +169,17 @@ function parseProcNetDev(text) {
 	return out;
 }
 
+function parseFlowtableSummary(text) {
+	if (!text) return null;
+	var hw = text.match(/(?:^|\s)hw=(\d+)/);
+	if (!hw) return null;
+	var conn = text.match(/(?:^|\s)connections=(\d+)/);
+	return {
+		connections: conn ? parseInt(conn[1], 10) : null,
+		hw: parseInt(hw[1], 10)
+	};
+}
+
 function parseMeminfo(text) {
 	if (!text) return null;
 	var v = {};
@@ -769,7 +780,8 @@ function collect() {
 		cachedCall('history', 30000, function () { return readText('/tmp/luci-client-history.json'); }),
 		cachedCall('arp', 10000, function () { return fs.exec('/usr/libexec/luci-arp'); }),
 		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
-		hasVendorTraffic ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; })
+		hasVendorTraffic ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
+		readText('/proc/net/nf_flowtable_summary')
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -791,6 +803,7 @@ function collect() {
 			flow: (r[18] && typeof r[18] === 'object') ? r[18] : null,
 			cpuModel: parseCpuModel(r[19]),
 			socModel: parseSocModel(r[20]),
+			flowtable: parseFlowtableSummary(r[26]),
 			now: now
 		};
 
@@ -1007,7 +1020,7 @@ function fmtPair(usedBytes, totalBytes) {
 }
 
 function cpuCoreRowsHtml(cores) {
-	var multi = cores.length >= 3;
+	var multi = cores.length >= 2;
 	return '<div class="ls-hw-cores' + (multi ? ' is-multi' : '') + '">' + cores.map(function (c) {
 		var pct = c.pct != null ? Math.max(0, Math.min(100, Number(c.pct))) : null;
 		var tone = pct == null ? '' : (pct >= 80 ? ' tone-danger' : (pct >= 60 ? ' tone-warn' : ''));
@@ -1032,7 +1045,25 @@ function resourcesBody(d) {
 	var freqTxt = '--';
 	if (d.cpuFreq != null && !isNaN(d.cpuFreq))
 		freqTxt = d.cpuFreq >= 1000 ? (d.cpuFreq / 1000).toFixed(1) + ' GHz' : Math.round(d.cpuFreq) + ' MHz';
+	var cpuName = d.socModel || d.cpuModel || '--';
 	var cpuSpec = (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + freqTxt;
+
+	var npuHtml = '';
+	if (!d.cpuX86 && d.flowtable && d.flowtable.hw != null) {
+		var hwCount = Math.max(0, Number(d.flowtable.hw) || 0);
+		npuHtml = '<span class="ls-hw-npu-pill' + (hwCount > 0 ? ' is-active' : '') + '" title="NPU 硬件卸载流 · flowtable hw">' +
+			'<i></i><span class="ls-hw-npu-key">NPU</span>' +
+			'<span class="ls-hw-npu-val">卸载 <strong>' + hwCount + '</strong> 条</span></span>';
+	}
+	var cpuHead = '<div class="ls-hw-cpu-head' + (npuHtml ? ' has-npu' : '') + '">' +
+		'<span class="ls-hw-label">CPU</span>' +
+		'<span class="ls-hw-cpu-spec">' +
+			'<strong class="ls-hw-cpu-model" title="' + esc(cpuName) + '">' + esc(cpuName) + '</strong>' +
+			'<span class="ls-hw-cpu-meta">' + esc(cpuSpec) + '</span>' +
+		'</span>' +
+		'<span class="ls-hw-cpu-total"><span class="ls-hw-cpu-total-k">总占用</span><strong>' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong></span>' +
+		npuHtml +
+	'</div>';
 
 	var mem = d.mem;
 	var memPct = mem && mem.total ? mem.used / mem.total * 100 : null;
@@ -1070,27 +1101,23 @@ function resourcesBody(d) {
 	var tempCls = 'ls-hw-temp-grid' + ((temp != null && hasWifiTemp) ? '' : ' is-single');
 
 	var coresUsage = Array.isArray(d.cpuCoresUsage) ? d.cpuCoresUsage : null;
+	var isCpuCores = !d.cpuX86 && coresUsage && coresUsage.length >= 2;
+	var cpuWrapCls = 'ls-hw';
 	var cpuRow;
-	if (!d.cpuX86 && coresUsage && coresUsage.length) {
+	if (isCpuCores) {
+		cpuWrapCls += ' is-cpu-cores' + (coresUsage.length === 2 ? ' is-2core' : (coresUsage.length >= 4 ? ' is-4core' : ''));
 		cpuRow = '<div class="ls-hw-row ls-hw-cpu">' +
-			'<div class="ls-hw-cpu-head">' +
-				'<span class="ls-hw-label">CPU</span>' +
-				'<strong class="ls-hw-pct">' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong>' +
-				'<span class="ls-hw-cpu-note">总占用</span>' +
-				'<span class="ls-hw-right" title="' + esc(cpuSpec) + '">' + esc(cpuSpec) + '</span>' +
-			'</div>' +
+			cpuHead +
 			cpuCoreRowsHtml(coresUsage) +
 		'</div>';
 	} else {
-		cpuRow = '<div class="ls-hw-row ls-hw-metric">' +
-			'<span class="ls-hw-label">CPU</span>' +
-			'<strong class="ls-hw-pct">' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong>' +
-			'<div class="ls-hw-segs">' + segs + '</div>' +
-			'<span class="ls-hw-right" title="' + esc(cpuSpec) + '">' + esc(cpuSpec) + '</span>' +
+		cpuRow = '<div class="ls-hw-row ls-hw-cpu ls-hw-cpu-single">' +
+			cpuHead +
+			'<div class="ls-hw-single-bar">' + segs + '</div>' +
 		'</div>';
 	}
 
-	var html = '<div class="ls-hw">' +
+	var html = '<div class="' + cpuWrapCls + '">' +
 		cpuRow +
 		'<div class="ls-hw-row ls-hw-metric">' +
 			'<span class="ls-hw-label">内存</span>' +

@@ -2422,15 +2422,27 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-hw-seg.is-on.tone-warn { background: #f59e0b; }
 .ls-hw-seg.is-on.tone-danger { background: #ef4444; }
 .ls-hw-cpu { padding: 9px 0 10px; }
-.ls-hw-cpu-head {
-	display: grid;
-	grid-template-columns: 38px 36px auto minmax(0, 1fr);
-	align-items: baseline;
-	column-gap: 10px;
-	min-width: 0;
-}
-.ls-hw-cpu-note { font-size: 10.5px; color: var(--ls-text-3); white-space: nowrap; }
-.ls-hw-cpu-head .ls-hw-right { justify-self: end; min-width: 0; }
+.ls-hw-cpu-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ls-hw-cpu-head .ls-hw-label { flex: 0 0 38px; }
+.ls-hw-cpu-spec { flex: none; display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.ls-hw-cpu-model { font-size: 12.5px; font-weight: 700; color: var(--ls-text); line-height: 1.25; }
+.ls-hw-cpu-meta { font-size: 10.5px; color: var(--ls-text-3); }
+.ls-hw-cpu-total { margin-left: auto; flex: none; display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font-size: 10.5px; color: var(--ls-text-3); }
+.ls-hw-cpu-total strong { font-size: 14px; font-weight: 700; color: var(--ls-text); font-variant-numeric: tabular-nums; }
+.ls-hw-cpu-head.has-npu .ls-hw-cpu-total { margin-left: 4px; }
+.ls-hw-npu-pill { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px 0 7px; border-radius: 999px; background: var(--ls-track); color: var(--ls-text-3); font-size: 10.5px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ls-hw-npu-pill i { width: 6px; height: 6px; border-radius: 50%; background: #94a3b8; flex: none; }
+.ls-hw-npu-key { font-weight: 600; letter-spacing: .1px; }
+.ls-hw-npu-val strong { font-size: 11.5px; font-weight: 700; color: var(--ls-text-2); margin: 0 1px; }
+.ls-hw-npu-pill.is-active { background: rgba(15, 153, 168, .11); color: #0f7f8c; }
+.ls-hw-npu-pill.is-active i { background: #0f99a8; box-shadow: 0 0 0 2px rgba(15, 153, 168, .15); }
+.ls-hw-npu-pill.is-active .ls-hw-npu-key { font-weight: 700; }
+.ls-hw-npu-pill.is-active .ls-hw-npu-val strong { color: #0d6e79; }
+:root[data-darkmode="true"] .ls-hw-npu-pill.is-active { background: rgba(34, 184, 217, .16); color: #7dd3e0; }
+:root[data-darkmode="true"] .ls-hw-npu-pill.is-active i { background: #22b8d9; box-shadow: 0 0 0 2px rgba(34, 184, 217, .18); }
+:root[data-darkmode="true"] .ls-hw-npu-pill.is-active .ls-hw-npu-val strong { color: #a5e6f2; }
+.ls-hw-cpu-single { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 9px 0 10px; }
+.ls-hw-single-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; align-items: center; margin-top: 11px; }
 .ls-hw-cores { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 7px; margin-top: 9px; }
 .ls-hw-cores.is-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
 .ls-hw-core { display: grid; grid-template-columns: 26px minmax(0, 1fr) 36px; align-items: center; gap: 8px; min-width: 0; }
@@ -2464,6 +2476,14 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-hw-temp-track { position: relative; width: 100%; height: 7px; border-radius: 999px; background: var(--ls-track); overflow: hidden; }
 .ls-hw-temp-fill { position: absolute; inset: 0; border-radius: 999px; background: linear-gradient(90deg, #22c55e 0%, #84cc16 36%, #f59e0b 68%, #ef4444 100%); transition: clip-path .35s ease; }
 .ls-hw-temp-empty { font-size: 11.5px; color: var(--ls-text-3); }
+@media (min-width: 601px) {
+	.ls-hw.is-cpu-cores .ls-hw-cpu { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; padding: 10px 0; }
+	.ls-hw.is-cpu-cores .ls-hw-cores { row-gap: 8px; margin-top: 9px; }
+	.ls-hw.is-cpu-cores .ls-hw-metric { flex: 0 0 63px; min-height: 63px; }
+	.ls-hw.is-cpu-cores .ls-hw-temp-row { flex: 0 0 72px; min-height: 0; padding: 6px 0 2px; }
+	.ls-hw.is-cpu-cores.is-2core .ls-hw-metric { flex-basis: 68px; min-height: 68px; }
+	.ls-hw.is-cpu-cores.is-2core .ls-hw-temp-row { flex-basis: 79px; }
+}
 
 /* Clients table */
 .ls-client-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ls-text-2); white-space: nowrap; font-weight: 600; }
@@ -2687,13 +2707,26 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-crow-ip { grid-area: ip; padding-left: 39px; }
 	.ls-crow-conn { grid-area: conn; justify-self: end; }
 	.ls-crow-rate { grid-area: rate; justify-self: end; }
-	.ls-hw-metric { grid-template-columns: 34px 32px minmax(36px, 1fr) 104px; gap: 8px; min-height: 44px; }
+	.ls-hw-metric { grid-template-columns: 34px 32px minmax(36px, 1fr) auto; gap: 8px; min-height: 44px; }
 	.ls-hw-cpu { padding: 8px 0 9px; }
-	.ls-hw-cpu-head { grid-template-columns: 34px 32px auto minmax(0, 1fr); column-gap: 8px; }
-	.ls-hw-cpu-note { font-size: 10px; }
-	.ls-hw-cores { margin-top: 8px; row-gap: 6px; }
-	.ls-hw-cores.is-multi { grid-template-columns: minmax(0, 1fr); }
-	.ls-hw-core { grid-template-columns: 24px minmax(0, 1fr) 34px; gap: 7px; }
+	.ls-hw-cpu-single { flex: none; padding: 8px 0 9px; }
+	.ls-hw-cpu-head { display: flex; align-items: center; gap: 5px; min-width: 0; }
+	.ls-hw-cpu-head .ls-hw-label { flex: 0 0 27px; }
+	.ls-hw-cpu-spec { gap: 3px; }
+	.ls-hw-cpu-meta { font-size: 10px; }
+	.ls-hw-cpu-total { gap: 2px; font-size: 10px; }
+	.ls-hw-cpu-total strong { font-size: 13px; }
+	.ls-hw-cpu-head.has-npu .ls-hw-cpu-total { margin-left: 1px; }
+	.ls-hw-npu-pill { height: 20px; padding: 0 5px; gap: 3px; font-size: 10px; }
+	.ls-hw-npu-pill i { width: 5px; height: 5px; }
+	.ls-hw-npu-val strong { font-size: 11px; margin: 0; }
+	.ls-hw-single-bar { margin-top: 10px; }
+	.ls-hw-cores { margin-top: 8px; row-gap: 8px; }
+	.ls-hw-cores.is-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; }
+	.ls-hw-core { grid-template-columns: 20px minmax(0, 1fr) 29px; gap: 5px; }
+	.ls-hw-core-k { font-size: 10.5px; }
+	.ls-hw-core-track { height: 5px; }
+	.ls-hw-core-v { font-size: 11px; }
 	.ls-hw-right { font-size: 10px; }
 	.ls-hw-label { font-size: 12.5px; }
 	.ls-hw-pct { font-size: 13px; }
@@ -2702,6 +2735,10 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-pon-cell { padding: 0 8px; }
 	.ls-pon-cell .v { font-size: 13px; }
 	.ls-info-row .v.mono { font-size: 10.5px; }
+}
+@media (max-width: 380px) {
+	.ls-hw-cpu-total-k { font-size: 0; }
+	.ls-hw-cpu-total-k::before { content: "占用"; font-size: 10px; }
 }
 
 /* equal-height dashboard rows + vertically balanced side cards */
