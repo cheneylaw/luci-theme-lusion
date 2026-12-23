@@ -2476,6 +2476,15 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-hw-temp-track { position: relative; width: 100%; height: 7px; border-radius: 999px; background: var(--ls-track); overflow: hidden; }
 .ls-hw-temp-fill { position: absolute; inset: 0; border-radius: 999px; background: linear-gradient(90deg, #22c55e 0%, #84cc16 36%, #f59e0b 68%, #ef4444 100%); transition: clip-path .35s ease; }
 .ls-hw-temp-empty { font-size: 11.5px; color: var(--ls-text-3); }
+
+/* English labels are wider than the two-character Chinese labels. */
+body.lang_en .ls-hw-metric { grid-template-columns: 54px 34px minmax(48px, 1fr) 104px; gap: 8px; }
+body.lang_en .ls-hw-temp-row { grid-template-columns: 54px minmax(0, 1fr); gap: 8px; }
+body.lang_en .ls-hw-cpu-head { gap: 4px; }
+body.lang_en .ls-hw-cpu-head .ls-hw-label { flex: 0 0 28px; }
+body.lang_en .ls-hw-npu-pill { padding: 0 6px 0 5px; gap: 4px; }
+body.lang_en .ls-hw-cpu-spec { flex: 0 1 auto; min-width: 0; }
+body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 601px) {
 	.ls-hw.is-cpu-cores .ls-hw-cpu { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; padding: 10px 0; }
 	.ls-hw.is-cpu-cores .ls-hw-cores { row-gap: 8px; margin-top: 9px; }
@@ -2732,6 +2741,10 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-hw-pct { font-size: 13px; }
 	.ls-hw-temp-row { grid-template-columns: 34px minmax(0, 1fr); gap: 8px; }
 	.ls-hw-temp-grid { gap: 10px; }
+	body.lang_en .ls-hw-metric { grid-template-columns: 52px 30px minmax(36px, 1fr) auto; gap: 6px; }
+	body.lang_en .ls-hw-temp-row { grid-template-columns: 52px minmax(0, 1fr); gap: 6px; }
+	body.lang_en .ls-hw-cpu-head { gap: 4px; }
+	body.lang_en .ls-hw-cpu-head .ls-hw-label { flex: 0 0 28px; }
 	.ls-pon-cell { padding: 0 8px; }
 	.ls-pon-cell .v { font-size: 13px; }
 	.ls-info-row .v.mono { font-size: 10.5px; }
@@ -2830,6 +2843,17 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-path-child { max-width: none; }
 	.ls-path-child::before { left: -15px; width: 13px; }
 	.ls-path-hint { display: none; }
+}
+
+/* Keep the path inline on desktop widths with a sidebar, but give branches room when English labels are wider. */
+@media (min-width: 1181px) and (max-width: 1400px) {
+	body.lang_en .ls-path { grid-template-columns: minmax(180px, 190px) minmax(112px, 125px) minmax(180px, 190px) minmax(0, 1fr); }
+	body.lang_en .ls-path-link { padding: 0 6px; }
+	body.lang_en .ls-path-branch-head .ls-path-info { overflow: hidden; }
+	body.lang_en .ls-path-branch { grid-template-columns: minmax(150px, 185px) minmax(0, 1fr); column-gap: 12px; }
+	body.lang_en .ls-path-child .ls-path-info { overflow: hidden; }
+	body.lang_en .ls-path-gw .ls-path-sub { white-space: normal; overflow: visible; line-height: 1.35; }
+	body.lang_en .ls-path-branch-head .ls-path-sub { white-space: normal; overflow: visible; line-height: 1.3; }
 }
 
 /* ============================================================

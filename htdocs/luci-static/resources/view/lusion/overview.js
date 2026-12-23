@@ -26,6 +26,351 @@ var CARD_KEY = 'lusion-cards-collapsed';
 var MAX_SAMPLES = 300;      /* 300 × 3 s = 15 minutes */
 var POLL_SECONDS = 3;
 
+/* ---------- English UI localization ---------- */
+/* The dashboard is rendered from hard-coded zh-CN templates, unlike the LuCI
+ * menu which uses the firmware translation catalog. When LuCI is switched to
+ * a non-Chinese language, translate the rendered dashboard text and tooltips
+ * in place so the whole page follows the selected interface language. */
+var UI_EN = !/^zh/i.test(String(document.documentElement.getAttribute('lang') || 'zh'));
+
+var UI_EN_MAP = {
+	'网络路径': 'Network path',
+	'网关 → 本机 → 下游设备': 'Gateway → This router → Downstream devices',
+	'实时流量': 'Real-time traffic',
+	'时间范围': 'Time range',
+	'15分钟': '15 min',
+	'今日': 'Today',
+	'7天': '7 days',
+	'路由器状态': 'Router status',
+	'客户端': 'Clients',
+	'上网信息': 'Internet info',
+	'物理接口': 'Physical ports',
+	'收起或展开': 'Collapse or expand',
+	'展开': 'Expand',
+	'收起': 'Collapse',
+	'网络正常': 'Network up',
+	'网络未连接': 'Network disconnected',
+	'运行时间': 'Uptime',
+	'运行': 'Uptime',
+	'运行 --': 'Uptime --',
+	'WAN 实际接收速率': 'WAN actual RX rate',
+	'上联接口实际接收速率': 'Uplink actual RX rate',
+	'下载速率': 'Download rate',
+	'上传速率': 'Upload rate',
+	'WAN 实际发送速率': 'WAN actual TX rate',
+	'上联接口实际发送速率': 'Uplink actual TX rate',
+	'连接数': 'Connections',
+	'在线终端': 'Online clients',
+	'台': 'clients',
+	'内存': 'Memory',
+	'存储': 'Storage',
+	'(空间不足)': '(low space)',
+	'温度': 'Temp',
+	'此设备未提供温度': 'Temperature unavailable',
+	'卸载': '·',
+	'条': '',
+	'CPU 总占用': 'Total CPU usage',
+	'NPU 硬件卸载流 · flowtable hw': 'NPU hardware-offloaded flows · flowtable hw',
+	'电脑': 'Computer',
+	'手机': 'Phone',
+	'电视 / 投影': 'TV / Projector',
+	'摄像头': 'Camera',
+	'智能音箱': 'Smart speaker',
+	'打印机': 'Printer',
+	'游戏主机': 'Game console',
+	'NAS 存储': 'NAS',
+	'智能设备': 'Smart device',
+	'路由器 / AP': 'Router / AP',
+	'隐藏网络': 'Hidden network',
+	'未配置 SSID': 'SSID not configured',
+	'已开启': 'Enabled',
+	'已禁用': 'Disabled',
+	'部分开启': 'Partially enabled',
+	'下载 (': 'Download (',
+	'上传 (': 'Upload (',
+	'未知设备': 'Unknown device',
+	'未知': 'Unknown',
+	'无': 'None',
+	'有线': 'Wired',
+	'有线 · 未获取到端口信息': 'Wired · no port info',
+	'未检测到在线连接': 'No active connection detected',
+	'在线': 'Online',
+	'离线': 'Offline',
+	'当前在线': 'Online now',
+	'当前离线': 'Currently offline',
+	'输入设备备注名': 'Enter device alias',
+	'设备备注名': 'Device alias',
+	'清空': 'Clear',
+	'恢复默认名称': 'Restore default name',
+	'原主机名': 'Original hostname',
+	'修改备注名': 'Edit alias',
+	'复制 MAC': 'Copy MAC',
+	'复制 IP': 'Copy IP',
+	'取消': 'Cancel',
+	'保存中…': 'Saving…',
+	'保存备注': 'Save alias',
+	'关闭': 'Close',
+	'该设备没有 MAC 地址': 'This device has no MAC address',
+	'设备信息': 'Device info',
+	'IP 地址': 'IP address',
+	'MAC 地址': 'MAC address',
+	'连接方式': 'Connection',
+	'实时速率': 'Real-time rate',
+	'在线记录': 'Online history',
+	'上线时间': 'Connected since',
+	'下线时间': 'Disconnected since',
+	'累计流量': 'Total traffic',
+	'累计下载': 'Total download',
+	'累计上传': 'Total upload',
+	'备注名只保存在 Lusion 主题的客户端列表与详情中，不会修改路由器的 DHCP 主机名。': 'Aliases are stored only in the Lusion client list and details; the router DHCP hostname is not changed.',
+	'已复制': 'Copied',
+	'暂无客户端': 'No clients',
+	'设备': 'Device',
+	'速率': 'Rate',
+	'测速中': 'Testing',
+	'超时': 'Timeout',
+	'检测中': 'Detecting',
+	'全锥形 NAT': 'Full Cone NAT',
+	'受限锥形 NAT': 'Restricted Cone NAT',
+	'端口受限 NAT': 'Port Restricted NAT',
+	'对称型 NAT': 'Symmetric NAT',
+	'锥形 NAT': 'Cone NAT',
+	'检测失败': 'Detection failed',
+	'WAN 网关': 'WAN gateway',
+	'网关延迟': 'Gateway latency',
+	'NAT 类型': 'NAT type',
+	'已连接': 'Connected',
+	'未连接': 'Disconnected',
+	'激光已关闭': 'Laser off',
+	'已注册': 'registered',
+	'未注册': 'unregistered',
+	'PON 光模块': 'PON module',
+	'PON 光模块发射激光已关闭': 'PON module laser is off',
+	'接入模式': 'Access mode',
+	'收光功率': 'RX power',
+	'发光功率': 'TX power',
+	'光衰': 'Optical loss',
+	'模块温度': 'Module temp',
+	'模块电压': 'Module voltage',
+	'未检测到 WiFi 驱动': 'No Wi-Fi driver detected',
+	'信道': 'Channel',
+	'全双工': 'Full duplex',
+	'半双工': 'Half duplex',
+	'已连接设备': 'Connected device',
+	'接口规格': 'Interface spec',
+	'连接速率': 'Link speed',
+	'设备名称': 'Device name',
+	'设备厂商': 'Vendor',
+	'设备 ID': 'Device ID',
+	'序列号': 'Serial number',
+	'USB 端口状态每 3 秒刷新': 'USB port status refreshes every 3 s',
+	'PON 光口': 'PON port',
+	'协商速率': 'Negotiated speed',
+	'逻辑接口': 'Logical interface',
+	'上行链路': 'Uplink',
+	'实时下载': 'Real-time download',
+	'实时上传': 'Real-time upload',
+	'实时速率每 3 秒刷新': 'Rates refresh every 3 s',
+	'速率采样中…': 'Sampling rates…',
+	'未发现网络端口': 'No network ports found',
+	'接口信息': 'port info',
+	'有线端口': 'Wired ports',
+	'二层桥接': 'L2 bridge',
+	'接口': 'Interface',
+	'未发现可展示的网络接口': 'No interfaces to display',
+	'互联网': 'Internet',
+	'网关': 'Gateway',
+	'上游网关': 'Upstream gateway',
+	'其他线路': 'Other uplinks',
+	'默认路由': 'Default route',
+	'本机': 'This router',
+	'无线已禁用': 'Wi-Fi disabled',
+	'无客户端': 'No clients',
+	'在线客户端（ARP / Wi-Fi 关联） / 客户端总数': 'Online clients (ARP / Wi-Fi) / total clients',
+	'点击复制': 'Click to copy'
+};
+
+var UI_EN_RULES = [
+	[/^运行 (\d+) 天 (\d+) 小时$/, 'Uptime $1d $2h'],
+	[/^WAN 实际接收速率( · .+)?$/, 'WAN actual RX rate$1'],
+	[/^WAN 实际发送速率( · .+)?$/, 'WAN actual TX rate$1'],
+	[/^上联接口实际接收速率( · .+)?$/, 'Uplink actual RX rate$1'],
+	[/^上联接口实际发送速率( · .+)?$/, 'Uplink actual TX rate$1'],
+	[/\n未知设备$/, '\nUnknown device'],
+	[/\n隐藏网络$/, '\nHidden network'],
+	[/^运行 (\d+) 小时 (\d+) 分$/, 'Uptime $1h $2m'],
+	[/^运行 (\d+) 分钟$/, 'Uptime $1 min'],
+	[/^(\d+) 天 (\d+) 小时$/, '$1d $2h'],
+	[/^(\d+) 小时 (\d+) 分$/, '$1h $2m'],
+	[/^(\d+) 分钟$/, '$1 min'],
+	[/^1 核 · (.+)$/, '1C · $1'],
+	[/^(\d+) 核 · (.+)$/, '$1C · $2'],
+	[/^核心 (.+) 占用 (.+)$/, 'Core $1 usage $2'],
+	[/^备注名最多 (\d+) 个字符$/, 'Alias can be up to $1 characters'],
+	[/^检测到 (\d+) 个设备$/, '$1 devices detected'],
+	[/^(\d+) 个端口 · (\d+) 台设备$/, '$1 ports · $2 devices'],
+	[/^(\d+) \/ (\d+) 在线$/, '$1 / $2 online'],
+	[/^(\d+) 台$/, '$1 clients'],
+	[/^累计接收 (.+) · 累计发送 (.+)$/, 'Total RX $1 · Total TX $2'],
+	[/^保存后列表与详情会优先显示备注名「(.*)」；留空保存将恢复原主机名。$/, 'The list and details will prefer the alias “$1”; save an empty value to restore the original hostname.'],
+	[/^备注名留空，保存后将恢复显示原主机名「(.*)」。$/, 'Alias is empty; the original hostname “$1” will be shown again after saving.'],
+	[/^保存失败：(.*)$/, function (m, msg) { return 'Save failed: ' + localizeUiPlain(msg); }],
+	[/（原 ([^）]*)）/, ' (was $1)'],
+	[/（([^）]*)）/, ' ($1)'],
+	[/^查看设备详情：(.*)$/, 'View device details: $1'],
+	[/^下载 (.+) · 上传 (.+)$/, 'Download $1 · Upload $2'],
+	[/^前往 (.+) 无线设置$/, 'Go to $1 wireless settings'],
+	[/^上行链路：(.*)$/, 'Uplink: $1'],
+	[/^上行链路 · (.*)$/, 'Uplink · $1'],
+	[/^互联网 · (.+)$/, 'Internet · $1'],
+	[/^有线 · 未获取到端口信息$/, 'Wired · no port info'],
+	[/^有线 · (.*)$/, 'Wired · $1'],
+	[/^已禁用 · 信道 (.+)$/, 'Disabled · Channel $1'],
+	[/^信道 (.+)$/, 'Channel $1'],
+	[/^(.+) · 已注册$/, '$1 · registered'],
+	[/^(.+) · 未注册$/, '$1 · unregistered'],
+	[/^(.*?)( · 全双工)$/, '$1 · Full duplex'],
+	[/^(.*?)( · 半双工)$/, '$1 · Half duplex'],
+	[/^(.+) 上行( · .+)?$/, '$1 uplink$2'],
+	[/^网关 (.+)$/, 'Gateway $1'],
+	[/^(.+) 上行链路 接口信息$/, '$1 uplink port info'],
+	[/^(.+) 接口信息$/, '$1 port info'],
+	[/ · 原主机名 (.+)$/, ' · Original hostname $1'],
+	[/^原主机名 (.+)$/, 'Original hostname $1'],
+	[/ · 无 MAC · 在线$/, ' · no MAC · online'],
+	[/ · 无 MAC · 离线$/, ' · no MAC · offline'],
+	[/ · 在线$/, ' · online'],
+	[/ · 离线$/, ' · offline'],
+	[/ · 无 MAC$/, ' · no MAC'],
+	[/· (\d+) 台(?=\n|$)/g, '· $1 clients'],
+	[/^下载 \((.+)\)$/, 'Download ($1)'],
+	[/^上传 \((.+)\)$/, 'Upload ($1)']
+];
+
+function localizeUiPlain(raw) {
+	var out = String(raw == null ? '' : raw);
+	if (!UI_EN || !/[\u4e00-\u9fff]/.test(out))
+		return out;
+	if (Object.prototype.hasOwnProperty.call(UI_EN_MAP, out))
+		return UI_EN_MAP[out];
+	for (var pass = 0; pass < 3; pass++) {
+		var before = out;
+		for (var i = 0; i < UI_EN_RULES.length; i++) {
+			var r = UI_EN_RULES[i];
+			r[0].lastIndex = 0;
+			if (r[0].test(out))
+				out = out.replace(r[0], r[1]);
+		}
+		if (out === before || !/[\u4e00-\u9fff]/.test(out))
+			break;
+	}
+	if (Object.prototype.hasOwnProperty.call(UI_EN_MAP, out))
+		return UI_EN_MAP[out];
+	return out;
+}
+
+function localizeUiString(raw, isAttr) {
+	var out = String(raw == null ? '' : raw);
+	if (!UI_EN || !/[\u4e00-\u9fff]/.test(out))
+		return out;
+	if (isAttr)
+		return localizeUiPlain(out);
+	var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(out);
+	var body = m[2];
+	var loc = localizeUiPlain(body);
+	return loc === body ? out : m[1] + loc + m[3];
+}
+
+var UI_EN_ROOTS = '#ls-dash, #ls-port-tip, #ls-client-detail';
+var UI_EN_TREE_SELECTOR = '#ls-dash, #ls-dash *, #ls-port-tip, #ls-port-tip *, #ls-client-detail, #ls-client-detail *';
+var UI_EN_SKIP = '.ls-crow-name, .ls-cd-title, .ls-wifi-ssid, .ls-path-router .ls-path-title, .ls-path-child .ls-path-title';
+var overviewI18nObserver = null;
+
+function uiEnInScope(el) {
+	return !!(el && el.closest && el.closest(UI_EN_ROOTS));
+}
+
+function uiEnTranslateText(node) {
+	if (!node || node.nodeType !== 3 || !node.parentElement || !uiEnInScope(node.parentElement))
+		return;
+	if (node.parentElement.closest(UI_EN_SKIP))
+		return;
+	var s = node.nodeValue;
+	if (!s || !/[\u4e00-\u9fff]/.test(s))
+		return;
+	var out = localizeUiString(s, false);
+	if (out !== s) node.nodeValue = out;
+}
+
+function uiEnTranslateAttrs(el) {
+	if (!el || el.nodeType !== 1 || !uiEnInScope(el))
+		return;
+	for (var i = 0; i < UI_EN_ATTRS.length; i++) {
+		var a = UI_EN_ATTRS[i];
+		var v = el.getAttribute(a);
+		if (!v || !/[\u4e00-\u9fff]/.test(v))
+			continue;
+		var nv = localizeUiString(v, true);
+		if (nv !== v) el.setAttribute(a, nv);
+	}
+}
+
+var UI_EN_ATTRS = [ 'title', 'aria-label', 'placeholder' ];
+
+function uiEnTranslateTree(root) {
+	if (!root) return;
+	if (root.nodeType === 3) {
+		uiEnTranslateText(root);
+		return;
+	}
+	if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11)
+		return;
+	if (root.nodeType === 1) {
+		if (uiEnInScope(root)) {
+			uiEnTranslateAttrs(root);
+			var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+			var n;
+			while ((n = walker.nextNode()))
+				uiEnTranslateText(n);
+		}
+	}
+	if (root.querySelectorAll) {
+		var list = root.querySelectorAll(UI_EN_TREE_SELECTOR);
+		for (var i = 0; i < list.length; i++) {
+			uiEnTranslateAttrs(list[i]);
+			var kids = list[i].childNodes;
+			for (var j = 0; j < kids.length; j++)
+				uiEnTranslateText(kids[j]);
+		}
+	}
+}
+
+function startOverviewI18n() {
+	if (!UI_EN || overviewI18nObserver || !document.body)
+		return;
+	overviewI18nObserver = new MutationObserver(function (muts) {
+		for (var i = 0; i < muts.length; i++) {
+			var m = muts[i];
+			if (m.type === 'childList') {
+				for (var j = 0; j < m.addedNodes.length; j++)
+					uiEnTranslateTree(m.addedNodes[j]);
+			} else if (m.type === 'characterData') {
+				uiEnTranslateText(m.target);
+			} else if (m.type === 'attributes') {
+				uiEnTranslateAttrs(m.target);
+			}
+		}
+	});
+	overviewI18nObserver.observe(document.body, {
+		subtree: true,
+		childList: true,
+		characterData: true,
+		attributes: true,
+		attributeFilter: UI_EN_ATTRS
+	});
+	uiEnTranslateTree(document.body);
+}
+
 var ICON = {
 	down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M6 12l6 6 6-6"/></svg>',
 	up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V6M6 12l6-6 6 6"/></svg>',
@@ -3612,6 +3957,7 @@ return view.extend({
 		});
 
 		resolveClientIcons(root);
+		startOverviewI18n();
 		return E('div', {}, [ root ]);
 	},
 

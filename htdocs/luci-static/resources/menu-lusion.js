@@ -18,6 +18,12 @@ var callUciSet = rpc.declare({ object: 'uci', method: 'set', params: [ 'config',
 var callUciCommit = rpc.declare({ object: 'uci', method: 'commit', params: [ 'config' ] });
 
 var COL_KEY = 'lusion-nav-collapsed';
+
+function uiIsEn() {
+	var l = String(document.documentElement.getAttribute('lang') || '').toLowerCase();
+	return l.indexOf('en') === 0;
+}
+function uiText(zh, en) { return uiIsEn() ? en : zh; }
 var HOME_SEG = 'lusion';
 
 var SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
@@ -723,8 +729,8 @@ var LusionUpdater = (function () {
 				continue;
 			}
 			t.setAttribute('data-state', 'updating');
-			t.title = '正在更新主题 ' + Math.round(pct) + '%';
-			t.setAttribute('aria-label', '正在更新主题 ' + Math.round(pct) + '%');
+			t.title = uiText('正在更新主题 ' + Math.round(pct) + '%', 'Updating theme ' + Math.round(pct) + '%');
+			t.setAttribute('aria-label', t.title);
 			var pctEl = t.querySelector('.ls-ver-pct');
 			if (pctEl) pctEl.textContent = Math.round(pct) + '%';
 		}
@@ -739,8 +745,8 @@ var LusionUpdater = (function () {
 				continue;
 			}
 			t.setAttribute('data-state', 'done');
-			t.title = '已更新至 v' + ver + '，刷新页面生效';
-			t.setAttribute('aria-label', '已更新至 v' + ver);
+			t.title = uiText('已更新至 v' + ver + '，刷新页面生效', 'Updated to v' + ver + ', refresh the page');
+			t.setAttribute('aria-label', uiText('已更新至 v' + ver, 'Updated to v' + ver));
 			var num = t.querySelector('.ls-ver-num');
 			if (num) num.textContent = 'v' + ver;
 		}
@@ -756,14 +762,14 @@ var LusionUpdater = (function () {
 				if (has) {
 					var lt = t.querySelector('.ls-ver-latest');
 					if (lt) lt.textContent = 'v' + data.latest;
-					t.setAttribute('aria-label', '发现新版本 v' + data.latest + '，点击查看');
-					t.title = '发现新版本 v' + data.latest;
+					t.setAttribute('aria-label', uiText('发现新版本 v' + data.latest + '，点击查看', 'New version v' + data.latest + ' available, click to view'));
+					t.title = uiText('发现新版本 v' + data.latest, 'New version v' + data.latest + ' available');
 				}
 				continue;
 			}
 			t.setAttribute('data-state', has ? 'available' : 'idle');
-			t.title = has ? ('发现新版本 v' + data.latest + '，点击查看') : '检查主题更新';
-			t.setAttribute('aria-label', has ? ('发现新版本 v' + data.latest + '，点击查看') : '检查主题更新');
+			t.title = has ? uiText('发现新版本 v' + data.latest + '，点击查看', 'New version v' + data.latest + ' available, click to view') : uiText('检查主题更新', 'Check for theme updates');
+			t.setAttribute('aria-label', t.title);
 			var num = t.querySelector('.ls-ver-num');
 			if (num) num.textContent = 'v' + pageVersion;
 		}
@@ -785,20 +791,20 @@ var LusionUpdater = (function () {
 			if (isRunning(st)) {
 				visible = true;
 				pct = clamp(st.progress, 0, 100);
-				title = '主题更新中 ' + Math.round(pct) + '%';
+				title = uiText('主题更新中 ' + Math.round(pct) + '%', 'Updating theme ' + Math.round(pct) + '%');
 				sub = stageLabel(st);
 			} else if (st.state === 'done' && st.version && st.version !== pageVersion) {
 				visible = true;
 				cls = 'is-done';
-				title = '主题已更新至 v' + st.version;
-				sub = '点击刷新页面后生效';
-				btn = '刷新';
+				title = uiText('主题已更新至 v' + st.version, 'Theme updated to v' + st.version);
+				sub = uiText('点击刷新页面后生效', 'Refresh the page to apply');
+				btn = uiText('刷新', 'Refresh');
 			} else if (st.state === 'error' && isFresh(st, 600)) {
 				visible = true;
 				cls = 'is-error';
-				title = '主题更新失败';
+				title = uiText('主题更新失败', 'Theme update failed');
 				sub = errorText(st.error);
-				btn = '查看';
+				btn = uiText('查看', 'View');
 			}
 		}
 		if (!visible) {
@@ -1426,7 +1432,7 @@ return baseclass.extend({
 			'href': L.url('admin', HOME_SEG, 'overview')
 		}, [
 			spanHtml('ls-ico', ICONS.home),
-			E('span', {}, [ '主页' ])
+			E('span', {}, [ uiText('主页', 'Home') ])
 		]));
 
 		var self = this;
@@ -1449,7 +1455,7 @@ return baseclass.extend({
 			'href': L.url('admin', HOME_SEG, 'overview')
 		}, [
 			spanHtml('ls-ico', ICONS.home),
-			E('span', {}, [ '主页' ])
+			E('span', {}, [ uiText('主页', 'Home') ])
 		]));
 
 		this.groups.forEach(function (g) {
@@ -1467,7 +1473,7 @@ return baseclass.extend({
 			}
 			var logout = document.querySelector('.ls-logout');
 			if (logout)
-				foot.appendChild(E('a', { 'class': 'ls-logout', 'href': logout.getAttribute('href') }, [ '退出' ]));
+				foot.appendChild(E('a', { 'class': 'ls-logout', 'href': logout.getAttribute('href') }, [ uiText('退出', 'Log out') ]));
 		}
 	},
 
@@ -1485,7 +1491,7 @@ return baseclass.extend({
 			'href': L.url('admin', HOME_SEG, 'overview')
 		}, [
 			spanHtml('ls-ico', ICONS.home),
-			E('span', {}, [ '主页' ])
+			E('span', {}, [ uiText('主页', 'Home') ])
 		]));
 
 		/* popup listing the second-level menu of the tapped dock module */
@@ -1630,7 +1636,7 @@ return baseclass.extend({
 			return;
 
 		if (this.isHome) {
-			el.innerHTML = '<span class="ls-crumb-title">主页</span>';
+			el.innerHTML = '<span class="ls-crumb-title">' + uiText('主页', 'Home') + '</span>';
 			return;
 		}
 
@@ -1793,8 +1799,8 @@ return baseclass.extend({
 					if (cur && nameEl) {
 						nameEl.textContent = cur.name;
 						btn.setAttribute('data-current', cur.name);
-						btn.setAttribute('title', '当前主题：' + cur.name + '，点击切换');
-						btn.setAttribute('aria-label', '当前主题：' + cur.name + '，点击切换');
+						btn.setAttribute('title', uiIsEn() ? 'Current theme: ' + cur.name + ', click to switch' : '当前主题：' + cur.name + '，点击切换');
+						btn.setAttribute('aria-label', uiIsEn() ? 'Current theme: ' + cur.name + ', click to switch' : '当前主题：' + cur.name + '，点击切换');
 					}
 					render(themes, main);
 					loaded = true;
@@ -1807,9 +1813,9 @@ return baseclass.extend({
 			var willOpen = pop.hidden;
 			setOpen(willOpen);
 			if (willOpen && !loaded) {
-				list.innerHTML = '<div class="ls-theme-loading">正在读取主题列表…</div>';
+				list.innerHTML = '<div class="ls-theme-loading">' + uiText('正在读取主题列表…', 'Loading themes…') + '</div>';
 				loadThemes().catch(function () {
-					list.innerHTML = '<div class="ls-theme-loading">读取主题列表失败</div>';
+					list.innerHTML = '<div class="ls-theme-loading">' + uiText('读取主题列表失败', 'Failed to load themes') + '</div>';
 				});
 			}
 		});
@@ -1884,8 +1890,8 @@ return baseclass.extend({
 				if (cur && nameEl) {
 					nameEl.textContent = cur;
 					btn.setAttribute('data-current', cur);
-					btn.setAttribute('title', '当前主题：' + cur + '，点击切换');
-					btn.setAttribute('aria-label', '当前主题：' + cur + '，点击切换');
+					btn.setAttribute('title', uiIsEn() ? 'Current theme: ' + cur + ', click to switch' : '当前主题：' + cur + '，点击切换');
+					btn.setAttribute('aria-label', uiIsEn() ? 'Current theme: ' + cur + ', click to switch' : '当前主题：' + cur + '，点击切换');
 				}
 			});
 		}).catch(function () {});
@@ -1900,7 +1906,7 @@ return baseclass.extend({
 
 		var code = String(document.documentElement.getAttribute('lang') || 'en').toLowerCase();
 		btn.textContent = /^zh/.test(code) ? '中文' : code.slice(0, 2).toUpperCase();
-		btn.title = '切换 LuCI 界面语言';
+		btn.title = uiText('切换 LuCI 界面语言', 'Switch LuCI language');
 
 		btn.addEventListener('click', function () {
 			Promise.all([
