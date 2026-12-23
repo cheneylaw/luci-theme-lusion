@@ -2427,7 +2427,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-hw-cpu-spec { flex: none; display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
 .ls-hw-cpu-model { font-size: 12.5px; font-weight: 700; color: var(--ls-text); line-height: 1.25; }
 .ls-hw-cpu-meta { font-size: 10.5px; color: var(--ls-text-3); }
-.ls-hw-cpu-total { margin-left: auto; flex: none; display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font-size: 10.5px; color: var(--ls-text-3); }
+.ls-hw-cpu-total { margin-left: auto; flex: none; display: inline-flex; align-items: baseline; white-space: nowrap; font-size: 10.5px; color: var(--ls-text-3); }
 .ls-hw-cpu-total strong { font-size: 14px; font-weight: 700; color: var(--ls-text); font-variant-numeric: tabular-nums; }
 .ls-hw-cpu-head.has-npu .ls-hw-cpu-total { margin-left: 4px; }
 .ls-hw-npu-pill { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px 0 7px; border-radius: 999px; background: var(--ls-track); color: var(--ls-text-3); font-size: 10.5px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -2714,7 +2714,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-hw-cpu-head .ls-hw-label { flex: 0 0 27px; }
 	.ls-hw-cpu-spec { gap: 3px; }
 	.ls-hw-cpu-meta { font-size: 10px; }
-	.ls-hw-cpu-total { gap: 2px; font-size: 10px; }
+	.ls-hw-cpu-total { font-size: 10px; }
 	.ls-hw-cpu-total strong { font-size: 13px; }
 	.ls-hw-cpu-head.has-npu .ls-hw-cpu-total { margin-left: 1px; }
 	.ls-hw-npu-pill { height: 20px; padding: 0 5px; gap: 3px; font-size: 10px; }
@@ -2735,10 +2735,6 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-pon-cell { padding: 0 8px; }
 	.ls-pon-cell .v { font-size: 13px; }
 	.ls-info-row .v.mono { font-size: 10.5px; }
-}
-@media (max-width: 380px) {
-	.ls-hw-cpu-total-k { font-size: 0; }
-	.ls-hw-cpu-total-k::before { content: "占用"; font-size: 10px; }
 }
 
 /* equal-height dashboard rows + vertically balanced side cards */

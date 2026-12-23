@@ -1061,7 +1061,7 @@ function resourcesBody(d) {
 			'<strong class="ls-hw-cpu-model" title="' + esc(cpuName) + '">' + esc(cpuName) + '</strong>' +
 			'<span class="ls-hw-cpu-meta">' + esc(cpuSpec) + '</span>' +
 		'</span>' +
-		'<span class="ls-hw-cpu-total"><span class="ls-hw-cpu-total-k">总占用</span><strong>' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong></span>' +
+		'<span class="ls-hw-cpu-total" title="CPU 总占用" aria-label="CPU 总占用"><strong>' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong></span>' +
 		npuHtml +
 	'</div>';
 
