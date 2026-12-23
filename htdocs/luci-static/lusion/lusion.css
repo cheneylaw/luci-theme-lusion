@@ -2506,6 +2506,10 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 	scrollbar-width: thin;
 	scrollbar-color: var(--ls-track) transparent;
 }
+/* Desktop two-column row: keep the clients card close to the WAN info card height */
+@media (min-width: 1241px) {
+	#ls-clients-body { max-height: 300px; overscroll-behavior: contain; }
+}
 #ls-clients-body .ls-ct-head {
 	position: sticky;
 	top: 0;
