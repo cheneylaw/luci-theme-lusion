@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.1.9**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.2.0**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -92,13 +92,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.1.9-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.2.0-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.1.9-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.0-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.1.9.tar.gz -C /
+tar -xzf lusion-files-v0.2.0.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -140,7 +140,7 @@ config main 'main'
 1. **`/etc/lusion/pon-hook.sh`**（可执行）：固件专用采集脚本，直接输出一行 JSON —— 推荐给华为 / 猫棒等有自家 PON 查询工具（如 `pon_cli`、`onu` 等）的固件；
 2. `/tmp/lusion/pon.json`：由守护进程 / 定时任务刷新的易失数据；
 3. `/etc/lusion/pon.json`：手动写入的静态数据；
-4. **内置探针**：ZTE `zte-ponctl`（中兴 ZX279133 等）与 Airoha xPON（PonWrt / QWRT / 烽火 AN7581 等：优先 `ponctl --device ponN status --json`，同时兼容纯文本输出和旧版 SFF-8472 原始字段；无 `ponctl` 时回退 `/sys/class/xpon/xponN` 的 `mode` / `registration` / `telemetry/summary`）；
+4. **内置探针**：ZTE `zte-ponctl`（中兴 ZX279133 等）、Airoha xPON（PonWrt / QWRT / 烽火 AN7581 等：优先 `ponctl --device ponN status --json`，同时兼容纯文本输出和旧版 SFF-8472 原始字段；无 `ponctl` 时回退 `/sys/class/xpon/xponN` 的 `mode` / `registration` / `telemetry/summary`）以及 Realtek RTL9617C（“螃蟹”方案：读取 `/sys/bus/platform/devices/*.pon` 下的 `serdes` / `mac` / `led_state` / `transceiver` / `optical` / `bosa` 属性，输出模式、O 状态、收发光功率、温度、电压、激光状态与模块型号）；
 5. **自动探测**：检测 `/sys/class/net/pon*|gpon*|epon*|xpon*`、`/sys/class/pon*`、`/sys/class/xpon*` 或 `/sys/bus/platform/devices/*.pon`，仅判断「是否存在 PON 设备」（此时卡片只显示已探测到 PON 模块，数值显示 `—`）；
 6. `uci get lusion.main.pon`：`auto` / `1`（强制显示）/ `0`（关闭）。
 
@@ -173,7 +173,7 @@ printf '{"present":true,"state":"%s","mode":"XGS-PON","rx":%s,"tx":%s,"temp":%s,
 chmod +x /etc/lusion/pon-hook.sh
 ```
 
-仓库内置了适用于搭载 **zte-ponctl** 的中兴方案光猫（如 SG350H / F7607P / G7615AV5，ZX279133 平台）以及搭载 **Airoha xPON** 的烽火 / 诺基亚 / 公版方案光猫（如烽火 HG5382A / HG5585F、AN7581 平台刷 QWRT / PonWrt）的支持。未配置 `/etc/lusion/pon-hook.sh` 或 `pon.json` 时，主题会自动调用对应探针读取光模块状态与 DDM 参数（只提取状态/模式/收光/发光/温度/电压/型号，**不会输出 SN、LOID 等敏感字段**）。也可以手动启用示例 hook 覆盖自动探测：
+仓库内置了适用于搭载 **zte-ponctl** 的中兴方案光猫（如 SG350H / F7607P / G7615AV5，ZX279133 平台）、搭载 **Airoha xPON** 的烽火 / 诺基亚 / 公版方案光猫（如烽火 HG5382A / HG5585F、AN7581 平台刷 QWRT / PonWrt），以及 **Realtek RTL9617C**（“螃蟹”方案）的支持。未配置 `/etc/lusion/pon-hook.sh` 或 `pon.json` 时，主题会自动调用对应探针读取光模块状态与 DDM 参数（只提取状态/模式/收光/发光/温度/电压/型号，**不会输出 SN、LOID 等敏感字段**）。也可以手动启用示例 hook 覆盖自动探测（`/etc/lusion/pon-hook.sh` 的优先级仍高于内置探针）：
 
 ```sh
 cp /usr/share/lusion/pon-hook-zte.example.sh /etc/lusion/pon-hook.sh
@@ -208,7 +208,10 @@ luci-theme-lusion/
 ├── root/
 │   ├── etc/config/lusion                      # UCI 配置
 │   ├── etc/uci-defaults/85_luci-theme-lusion  # 首次安装：注册并启用主题
-│   ├── usr/libexec/lusion-pon                 # PON 探测脚本
+│   ├── usr/libexec/lusion-pon                 # PON 探测脚本（自动选择 ZTE / Airoha / RTL9617C）
+│   ├── usr/libexec/lusion-pon-zte             # 中兴 zte-ponctl PON 探针
+│   ├── usr/libexec/lusion-pon-airoha          # Airoha xPON PON 探针
+│   ├── usr/libexec/lusion-pon-rtl9617c        # Realtek RTL9617C PON 探针
 │   ├── usr/libexec/lusion-wifi                # WiFi 状态探测脚本
 │   ├── usr/libexec/lusion-update              # 主题在线更新脚本（检查 / 下载 / 校验 / 安装）
 │   ├── usr/libexec/lusion-update-json         # GitHub Release JSON 解析（ucode）
@@ -236,7 +239,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.1.9**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.0**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -301,6 +304,11 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - 侧栏二级菜单补齐图标（概览、进程、实时信息、WireGuard、路由、交换机、诊断、IPTV、Mesh、PON 等按分组路径匹配，未知项仍保留圆点）
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
+
+### v0.2.0
+- 新增：Realtek RTL9617C（“螃蟹”方案）PON 光模块内置支持，自动读取 `/sys/bus/platform/devices/*.pon` 的 `serdes` / `mac` / `led_state` / `transceiver` / `optical` / `bosa` 属性，首页 PON 卡片可直接显示接入模式、注册状态、收光/发光功率、光衰、模块温度、模块电压、激光状态与模块型号，无需再手动配置 `/etc/lusion/pon-hook.sh`
+- 兼容：已配置的 `/etc/lusion/pon-hook.sh` 与 `/etc/lusion/pon.json` 优先级不变，仍可覆盖内置探针
+- 修复：文件方式卸载时清理所有 `/usr/libexec/lusion-*` 探针脚本
 
 ### v0.1.9
 - 版本号改为标准三段式 `0.1.9`，不再追加 `-rN` 后缀，修复 ZWRT / OpenWrt 固件编译时主题包版本解析异常
@@ -393,7 +401,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.1.9）
+## 📝 当前版本说明（v0.2.0）
 
 - 在线更新会自动访问 GitHub Releases API（`api.github.com`）检查最新版本，并从 Release 下载对应的 `.apk` / `.ipk` 资产；需要路由器能够访问 GitHub，无外网或无法解析域名时会提示检查网络；
 - 更新内容区域最大高度约 5 行，超过后可滚动查看；
