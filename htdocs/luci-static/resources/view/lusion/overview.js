@@ -1027,6 +1027,11 @@ function cachedCall(key, ttl, loader) {
 	});
 }
 
+function clientTrafficTtl() {
+	/* keep live client rates only while the client card is in view (or if IO is unavailable) */
+	return state.clientsVisible === false ? 30000 : 3000;
+}
+
 function pickMain(ifaces) {
 	ifaces = ifaces || [];
 	var wan = ifaces.filter(function (i) { return i.interface === 'wan' || i.interface === 'wan6'; })[0];
@@ -1057,11 +1062,13 @@ function firstAddr(iface, key) {
 /* rx/tx byte counters of a netdev, taken from ubus network.device status
  * (same source Carbon uses) with /proc/net/dev as a fallback. */
 function devCounter(devices, net, dev) {
+	/* /proc/net/dev is read every poll and stays live even while the heavier
+	   network.device.status RPC is cached for several seconds. */
+	if (net && dev && net[dev])
+		return net[dev];
 	var d = (devices && dev && devices[dev]) || null;
 	if (d && d.statistics && d.statistics.rx_bytes != null)
 		return { rx: Number(d.statistics.rx_bytes) || 0, tx: Number(d.statistics.tx_bytes) || 0 };
-	if (net && dev && net[dev])
-		return net[dev];
 	return null;
 }
 
@@ -1092,32 +1099,33 @@ function readStaticExec(path, key) {
 	});
 }
 
-function collect() {
+function collect(fast) {
+	state.lastCollectAt = Date.now();
 	var hasVendorTraffic = !!(state.clientTraffic && Object.keys(state.clientTraffic).length);
 	return Promise.all([
 		boardInfo(),
-		callInfo().catch(function () { return null; }),
-		callIfaces().catch(function () { return null; }),
-		callDevices().catch(function () { return null; }),
-		cachedCall('leases', 10000, function () { return callLeases(); }),
+		cachedCall('info', 3000, function () { return callInfo().catch(function () { return null; }); }),
+		cachedCall('ifaces', 6000, function () { return callIfaces().catch(function () { return null; }); }),
+		cachedCall('devices', 15000, function () { return callDevices().catch(function () { return null; }); }),
+		cachedCall('leases', 15000, function () { return callLeases(); }),
 		readText('/proc/stat'),
 		readText('/proc/meminfo'),
 		readText('/proc/net/dev'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_count'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_max'),
-		cachedCall('temp', 10000, function () {
+		cachedCall('temp', 5000, function () {
 			return readTemps().then(function (t) {
 				if (t != null) return t;
 				return fs.exec('/usr/libexec/lusion-temp').catch(function () { return null; }).then(parseTempRes);
 			});
 		}),
 		cachedCall('pon', 10000, function () { return fs.exec('/usr/libexec/lusion-pon'); }),
-		callTraffic().catch(function () { return null; }),
-		cachedCall('wired', 15000, function () { return callWired(); }),
-		cachedCall('usb', 15000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
-		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
+		fast ? Promise.resolve(null) : cachedCall('traffic', clientTrafficTtl(), function () { return callTraffic(); }),
+		fast ? Promise.resolve(null) : cachedCall('wired', 60000, function () { return callWired(); }),
+		fast ? Promise.resolve(null) : cachedCall('usb', 60000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
+		cachedCall('wifi', 30000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
-		cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
+		fast ? Promise.resolve(null) : cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
 		Promise.resolve(null),
 		readStaticText('/proc/cpuinfo', 'cpuinfo'),
 		readStaticExec('/usr/libexec/lusion-soc', 'soc'),
@@ -1125,7 +1133,7 @@ function collect() {
 		cachedCall('history', 30000, function () { return readText('/tmp/luci-client-history.json'); }),
 		cachedCall('arp', 10000, function () { return fs.exec('/usr/libexec/luci-arp'); }),
 		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
-		hasVendorTraffic ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
+		(fast || hasVendorTraffic) ? Promise.resolve(null) : cachedCall('clientTrafficFallback', 15000, function () { return fs.exec('/usr/libexec/lusion-client-traffic'); }),
 		readText('/proc/net/nf_flowtable_summary')
 	]).then(function (r) {
 		var now = Date.now();
@@ -1149,6 +1157,7 @@ function collect() {
 			cpuModel: parseCpuModel(r[19]),
 			socModel: parseSocModel(r[20]),
 			flowtable: parseFlowtableSummary(r[26]),
+			pendingClient: !!fast,
 			now: now
 		};
 
@@ -2403,8 +2412,9 @@ function clientsBody(d) {
 		var tr = c.traffic || trafficForMac(mac, d);
 		var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 		var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
-		var r = fmtRate(down + up);
-		var active = (down + up) > 0;
+		var r = d.pendingClient ? { v: '--', u: '' } : fmtRate(down + up);
+		var active = !d.pendingClient && (down + up) > 0;
+		var rateTitle = d.pendingClient ? '正在读取客户端速率…' : ('下载 ' + fmtRate(down).v + ' ' + fmtRate(down).u + ' · 上传 ' + fmtRate(up).v + ' ' + fmtRate(up).u);
 		var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
 		var connTitle = conn.title;
 		if (!c.online && conn.txt === '—') {
@@ -2420,7 +2430,7 @@ function clientsBody(d) {
 			'<span class="ls-crow-name">' + esc(name) + '</span></div>' +
 			'<span class="ls-crow-ip mono" title="' + esc(ip) + '">' + esc(ip || '--') + '</span>' +
 			'<span class="ls-crow-conn" title="' + esc(connTitle) + '"><span class="ls-crow-conn-ico">' + conn.icon + '</span>' + esc(connTxt) + '</span>' +
-			'<span class="ls-crow-rate' + (active ? ' active' : '') + '" title="下载 ' + fmtRate(down).v + ' ' + fmtRate(down).u + ' · 上传 ' + fmtRate(up).v + ' ' + fmtRate(up).u + '">' +
+			'<span class="ls-crow-rate' + (active ? ' active' : '') + '" title="' + esc(rateTitle) + '">' +
 			'<span class="ls-spark' + (active ? ' on' : '') + '">' + ICON.wave + '</span>' +
 			'<strong>' + r.v + ' <small>' + r.u + '</small></strong></span>' +
 			'</div>';
@@ -3651,7 +3661,7 @@ return view.extend({
 	load: function () {
 		return Promise.all([
 			uci.load('lusion').catch(function () {}),
-			collect(),
+			collect(true),
 			loadDeviceNames()
 		]).then(function (r) { return r[1]; });
 	},
@@ -3868,13 +3878,16 @@ return view.extend({
 			var rx = fmtRate(next.rx), tx = fmtRate(next.tx);
 			var el, html;
 
-			if ((el = $('ls-kpi-rx'))) el.innerHTML = rx.v + ' <small>' + rx.u + '</small>';
-			if ((el = $('ls-kpi-tx'))) el.innerHTML = tx.v + ' <small>' + tx.u + '</small>';
-			if ((el = $('ls-kpi-conn'))) el.innerHTML = (next.conn != null ? next.conn : '--') + ' <small>/ ' + (next.connMax != null ? next.connMax : '--') + '</small>';
+			if ((el = $('ls-kpi-rx'))) setHtmlCached(el, rx.v + ' <small>' + rx.u + '</small>');
+			if ((el = $('ls-kpi-tx'))) setHtmlCached(el, tx.v + ' <small>' + tx.u + '</small>');
+			if ((el = $('ls-kpi-conn'))) setHtmlCached(el, (next.conn != null ? next.conn : '--') + ' <small>/ ' + (next.connMax != null ? next.connMax : '--') + '</small>');
 			if ((el = $('ls-kpi-connbar')) && next.conn != null && next.connMax) el.style.width = Math.min(100, next.conn / next.connMax * 100).toFixed(1) + '%';
-			if ((el = $('ls-kpi-leases'))) el.innerHTML = clientOnlineCount(next) + ' <small>台</small>';
-			if ((el = $('ls-kpi-clientstat'))) el.innerHTML = '<i class="ls-dot"></i>' + esc(clientStatText(next));
-			if ((el = $('ls-client-count'))) el.textContent = clientStatText(next);
+			if ((el = $('ls-kpi-leases'))) setHtmlCached(el, clientOnlineCount(next) + ' <small>台</small>');
+			if ((el = $('ls-kpi-clientstat'))) setHtmlCached(el, '<i class="ls-dot"></i>' + esc(clientStatText(next)));
+			if ((el = $('ls-client-count'))) {
+				var statTxt = clientStatText(next);
+				if (el.textContent !== statTxt) el.textContent = statTxt;
+			}
 			if ((el = $('ls-traffic-body'))) setHtmlCached(el, renderChart(trafficSamples(state.range), state.range));
 			if ((el = $('ls-resources-body'))) setHtmlCached(el, resourcesBody(next));
 			if ((el = $('ls-clients-body'))) {
@@ -3886,8 +3899,9 @@ return view.extend({
 			}
 			if ((el = $('ls-wan-body'))) setHtmlCached(el, wanInfoBody(next));
 			if ((el = $('ls-wan-proto'))) {
-				el.className = 'ls-pill ' + (next.up ? 'ok' : 'err');
-				el.innerHTML = '<i class="ls-dot"></i>' + esc(next.main && next.main.proto ? String(next.main.proto).toUpperCase() : '--');
+				var pcls = 'ls-pill ' + (next.up ? 'ok' : 'err');
+				if (el.className !== pcls) el.className = pcls;
+				setHtmlCached(el, '<i class="ls-dot"></i>' + esc(next.main && next.main.proto ? String(next.main.proto).toUpperCase() : '--'));
 			}
 			state.d = next;
 			syncClientDetail(next);
@@ -3915,8 +3929,9 @@ return view.extend({
 			if (wifiPill && next.wifi) {
 				var winfo = wifiStatusInfo(next.wifi);
 				if (winfo) {
-					wifiPill.className = 'ls-pill ' + winfo.cls;
-					wifiPill.innerHTML = '<i class="ls-dot"></i>' + esc(winfo.label);
+					var wcls = 'ls-pill ' + winfo.cls;
+					if (wifiPill.className !== wcls) wifiPill.className = wcls;
+					setHtmlCached(wifiPill, '<i class="ls-dot"></i>' + esc(winfo.label));
 				}
 			}
 		}
@@ -3945,15 +3960,40 @@ return view.extend({
 				refreshing = false;
 			});
 		}
+		/* Client traffic snapshot is the heaviest RPC (~58 KB); only keep its
+		   3 s cadence while the clients card is actually near the viewport. */
+		if (window.IntersectionObserver) {
+			var clientBody = root.querySelector('#ls-clients-body');
+			if (clientBody) {
+				new IntersectionObserver(function (entries) {
+					var vis = !!(entries[0] && entries[0].isIntersecting);
+					var prev = state.clientsVisible;
+					state.clientsVisible = vis;
+					if (vis && prev === false)
+						refresh();
+				}, { rootMargin: '120px' }).observe(clientBody);
+			}
+		}
 		poll.add(function () {
 			/* Do not burn router CPU while the dashboard tab is in the background. */
 			if (document.hidden)
+				return Promise.resolve();
+			/* poll.add runs immediately once; skip that duplicate of the initial collect. */
+			if (Date.now() - state.lastCollectAt < 2000)
 				return Promise.resolve();
 			return refresh();
 		}, POLL_SECONDS);
 		document.addEventListener('visibilitychange', function () {
 			if (!document.hidden && root.isConnected)
 				refresh();
+		});
+		/* The first collect only renders the fast path; fill slow cards right
+		   after the first frame so it never blocks first paint. */
+		requestAnimationFrame(function () {
+			setTimeout(function () {
+				if (root.isConnected)
+					refresh();
+			}, 0);
 		});
 
 		resolveClientIcons(root);

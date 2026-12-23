@@ -25,6 +25,10 @@
 	const css_st = stat('/www' + media + '/lusion.css');
 	if (css_st?.mtime)
 		lusion_css_v = lusion_version + '-' + css_st.mtime;
+	let base_css_v = lusion_version;
+	const base_st = stat('/www' + media + '/base.css');
+	if (base_st?.mtime)
+		base_css_v = lusion_version + '-' + base_st.mtime;
 
 	/* bust browser cache when any translation catalog is added or updated */
 	const i18n_st = stat('/usr/lib/lua/luci/i18n');
@@ -68,7 +72,7 @@
 				} catch (e) {}
 			})();
 		</script>
-		<link rel="stylesheet" href="{{ media }}/base.css?v={{ lusion_version }}">
+		<link rel="stylesheet" href="{{ media }}/base.css?v={{ base_css_v }}">
 		<link rel="stylesheet" href="{{ media }}/lusion.css?v={{ lusion_css_v }}">
 		<link rel="icon" href="{{ media }}/logo.svg" type="image/svg+xml">
 		{% if (page?.css): %}
@@ -78,7 +82,7 @@
 		<style title="text/css">{{ css }}</style>
 		{% endif %}
 		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}?v={{ i18n_v }}"></script>
-		<script src="{{ resource }}/cbi.js"></script>
+		<script src="{{ resource }}/cbi.js?v={{ version.luciversion }}"></script>
 	</head>
 
 	<body class="ls-body lang_{{ dispatcher.lang }} {{ entityencode(striptags(page?.title ?? ''), true) }}" data-page="{{ entityencode(join('-', ctx.request_path), true) }}">

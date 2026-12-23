@@ -126,6 +126,10 @@
 		return /\/admin\/services\/lumen(?:\/|$)/.test(window.location.pathname);
 	}
 
+	function isOverviewPage() {
+		return /\/admin\/lusion\/overview(?:\/|$)/.test(window.location.pathname);
+	}
+
 	/* Lumen uses LuCI GridSection tables with many columns. On phones turn each row into a
 	   labeled card so all fields and the row actions stay visible without sideways scrolling. */
 	function decorateLumenTables(root) {
@@ -326,6 +330,10 @@
 		wrapTables();
 		var root = document.getElementById('maincontent');
 		if (!root || !window.MutationObserver)
+			return;
+		/* Lusion's own dashboard refreshes its DOM every 3 s; there are no CBI
+		   tables to wrap there, so don't rescan the whole page on every mutation. */
+		if (isOverviewPage())
 			return;
 		var timer = null;
 		new MutationObserver(function () {
