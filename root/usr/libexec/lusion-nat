@@ -4,8 +4,10 @@
 --   fullcone | restricted | cone | symmetric | unknown
 --
 -- Domestic low-latency STUN servers are probed with short timeouts and the
--- same local UDP socket is reused for mapping tests. Runs asynchronously from
--- the dashboard and is cached per WAN address.
+-- same local UDP socket is reused for mapping tests. The socket prefers the
+-- fixed local port range 45770-45779 so an mwan3 rule can pin probe traffic to
+-- one WAN on multi-WAN setups and keep NAT type results stable. Runs
+-- asynchronously from the dashboard and is cached per WAN address.
 
 -- No default IPv4 route means STUN probes cannot leave the box; avoid slow DNS.
 local rf = io.open("/proc/net/route", "r")
@@ -98,13 +100,28 @@ local function parse_mapped(d, tid)
 	return nil
 end
 
-local ok_s, sock = pcall(nixio.socket, "inet", "dgram")
-if not ok_s or not sock then
-	print("unknown")
-	os.exit(0)
-end
-if not sock:bind("0.0.0.0", 0) then
+local PROBE_PORT_FIRST = 45770
+local PROBE_PORT_LAST = 45779
+
+local function bind_socket(port)
+	local ok_s, sock = pcall(nixio.socket, "inet", "dgram")
+	if not ok_s or not sock then return nil end
+	if sock:bind("0.0.0.0", port) then return sock end
 	sock:close()
+	return nil
+end
+
+local sock
+for port = PROBE_PORT_FIRST, PROBE_PORT_LAST do
+	sock = bind_socket(port)
+	if sock then break end
+end
+if not sock then
+	-- Fallback when all fixed ports are busy; mwan3 source-port pinning may not
+	-- apply, but the probe still works.
+	sock = bind_socket(0)
+end
+if not sock then
 	print("unknown")
 	os.exit(0)
 end
@@ -139,11 +156,21 @@ local function probe(host, port, change, retries)
 				if type(data) ~= "string" then break end
 				local mapped = parse_mapped(data, tid)
 				if mapped then
+					local ip_changed = (a ~= ip)
+					local port_changed = (p ~= port)
+					local changed
+					if change == 6 then
+						changed = ip_changed and port_changed
+					elseif change == 2 then
+						changed = (not ip_changed) and port_changed
+					else
+						changed = ip_changed or port_changed
+					end
 					return {
 						ip = mapped.ip, port = mapped.port,
 						from_ip = a, from_port = p,
 						target_ip = ip, target_port = port,
-						changed = (a ~= ip) or (p ~= port),
+						changed = changed,
 						host = host
 					}
 				end
@@ -213,12 +240,17 @@ local function change_test(list, change, retries)
 	return false
 end
 
+-- RFC3489 change-IP+port servers. miwifi is primary; sipgate and voipbuster
+-- are fallbacks for networks where miwifi does not return a changed reply.
 local change6 = {
-	{ "stun.miwifi.com", 3478 }
+	{ "stun.miwifi.com", 3478 },
+	{ "stun.sipgate.net", 3478 },
+	{ "stun.voipbuster.com", 3478 }
 }
 local change2 = {
 	{ "stun.douyucdn.cn", 18000 },
-	{ "stun.miwifi.com", 3478 }
+	{ "stun.miwifi.com", 3478 },
+	{ "stun.hitv.com", 3478 }
 }
 
 local fullcone = change_test(change6, 6, 1)
