@@ -2553,8 +2553,8 @@ function natHtml(d) {
 	}
 	var tip = !key ? '无可用 WAN 连接' : (state.natBusy ? '正在检测 NAT 类型' : '重新检测 NAT 类型');
 	var disabled = !key || state.natBusy;
-	return '<span class="ls-nat-box" id="ls-nat-box">' + pill +
-		'<button type="button" class="ls-nat-refresh' + (state.natBusy ? ' spinning' : '') + '" id="ls-nat-refresh" data-nat-refresh title="' + esc(tip) + '" aria-label="' + esc(tip) + '"' + (disabled ? ' disabled' : '') + '>' + ICON.refresh + '</button></span>';
+	return '<span class="ls-nat-box" id="ls-nat-box">' +
+		'<button type="button" class="ls-nat-refresh' + (state.natBusy ? ' spinning' : '') + '" id="ls-nat-refresh" data-nat-refresh title="' + esc(tip) + '" aria-label="' + esc(tip) + '"' + (disabled ? ' disabled' : '') + '>' + ICON.refresh + '</button>' + pill + '</span>';
 }
 
 function refreshNatDom() {
