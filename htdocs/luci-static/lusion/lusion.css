@@ -2567,7 +2567,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	margin: 0 -6px;
 	border-top: 1px solid var(--ls-line);
 	border-radius: 10px;
-	text-decoration: none;
+	text-decoration: none !important;
 	color: inherit;
 	transition: background .15s ease;
 }
@@ -2593,6 +2593,8 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-wifi-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ls-wifi-ssid { font-size: 13px; font-weight: 700; color: var(--ls-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-wifi-meta { margin-top: 3px; font-size: 11px; color: var(--ls-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-wifi-row .ls-wifi-ssid,
+.ls-wifi-row .ls-wifi-meta { text-decoration: none !important; }
 .ls-wifi-count { flex: none; font-size: 11px; font-weight: 600; color: var(--ls-text-2); background: var(--ls-chip-bg); border-radius: 999px; padding: 3px 8px; }
 .ls-wifi-arrow { flex: none; width: 13px; height: 13px; display: inline-flex; color: var(--ls-text-3); opacity: .75; }
 .ls-wifi-arrow svg { width: 100%; height: 100%; }
