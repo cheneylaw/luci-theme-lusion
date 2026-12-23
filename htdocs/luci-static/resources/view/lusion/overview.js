@@ -1000,6 +1000,7 @@ var state = {
 	wiredHosts: [],
 	clientTraffic: {},
 	deviceNames: {},
+	deviceMeta: {},
 	detail: null,
 	collapsed: (function () {
 		try {
@@ -1028,6 +1029,11 @@ function cachedCall(key, ttl, loader) {
 	}).catch(function () {
 		return hit ? hit.v : null;
 	});
+}
+
+function clientTrafficTtl() {
+	/* keep live client rates only while the client card is in view (or if IO is unavailable) */
+	return state.clientsVisible === false ? 30000 : 3000;
 }
 
 function pickMain(ifaces) {
@@ -1060,11 +1066,13 @@ function firstAddr(iface, key) {
 /* rx/tx byte counters of a netdev, taken from ubus network.device status
  * (same source Carbon uses) with /proc/net/dev as a fallback. */
 function devCounter(devices, net, dev) {
+	/* /proc/net/dev is read every poll and stays live even while the heavier
+	   network.device.status RPC is cached for several seconds. */
+	if (net && dev && net[dev])
+		return net[dev];
 	var d = (devices && dev && devices[dev]) || null;
 	if (d && d.statistics && d.statistics.rx_bytes != null)
 		return { rx: Number(d.statistics.rx_bytes) || 0, tx: Number(d.statistics.tx_bytes) || 0 };
-	if (net && dev && net[dev])
-		return net[dev];
 	return null;
 }
 
@@ -1095,32 +1103,33 @@ function readStaticExec(path, key) {
 	});
 }
 
-function collect() {
+function collect(fast) {
+	state.lastCollectAt = Date.now();
 	var hasVendorTraffic = !!(state.clientTraffic && Object.keys(state.clientTraffic).length);
 	return Promise.all([
 		boardInfo(),
-		callInfo().catch(function () { return null; }),
-		callIfaces().catch(function () { return null; }),
-		callDevices().catch(function () { return null; }),
-		cachedCall('leases', 10000, function () { return callLeases(); }),
+		cachedCall('info', 3000, function () { return callInfo().catch(function () { return null; }); }),
+		cachedCall('ifaces', 6000, function () { return callIfaces().catch(function () { return null; }); }),
+		cachedCall('devices', 15000, function () { return callDevices().catch(function () { return null; }); }),
+		cachedCall('leases', 15000, function () { return callLeases(); }),
 		readText('/proc/stat'),
 		readText('/proc/meminfo'),
 		readText('/proc/net/dev'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_count'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_max'),
-		cachedCall('temp', 10000, function () {
+		cachedCall('temp', 5000, function () {
 			return readTemps().then(function (t) {
 				if (t != null) return t;
 				return fs.exec('/usr/libexec/lusion-temp').catch(function () { return null; }).then(parseTempRes);
 			});
 		}),
 		cachedCall('pon', 10000, function () { return fs.exec('/usr/libexec/lusion-pon'); }),
-		callTraffic().catch(function () { return null; }),
-		cachedCall('wired', 15000, function () { return callWired(); }),
-		cachedCall('usb', 15000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
-		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
+		fast ? Promise.resolve(null) : cachedCall('traffic', clientTrafficTtl(), function () { return callTraffic(); }),
+		fast ? Promise.resolve(null) : cachedCall('wired', 60000, function () { return callWired(); }),
+		fast ? Promise.resolve(null) : cachedCall('usb', 60000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
+		cachedCall('wifi', 30000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
-		cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
+		fast ? Promise.resolve(null) : cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
 		Promise.resolve(null),
 		readStaticText('/proc/cpuinfo', 'cpuinfo'),
 		readStaticExec('/usr/libexec/lusion-soc', 'soc'),
@@ -1128,7 +1137,7 @@ function collect() {
 		cachedCall('history', 30000, function () { return readText('/tmp/luci-client-history.json'); }),
 		cachedCall('arp', 10000, function () { return fs.exec('/usr/libexec/luci-arp'); }),
 		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
-		hasVendorTraffic ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
+		(fast || hasVendorTraffic) ? Promise.resolve(null) : cachedCall('clientTrafficFallback', 15000, function () { return fs.exec('/usr/libexec/lusion-client-traffic'); }),
 		readText('/proc/net/nf_flowtable_summary')
 	]).then(function (r) {
 		var now = Date.now();
@@ -1152,6 +1161,7 @@ function collect() {
 			cpuModel: parseCpuModel(r[19]),
 			socModel: parseSocModel(r[20]),
 			flowtable: parseFlowtableSummary(r[26]),
+			pendingClient: !!fast,
 			now: now
 		};
 
@@ -1601,6 +1611,8 @@ function remoteIcon(res) {
 }
 
 function pickHostIcon(res, mac, hostname) {
+	var custom = metaIcon(mac);
+	if (custom) return custom;
 	var kind = hostKindFromName(hostname);
 	var slug = res && res.slug;
 	var brand = !!(res && res.src && slug && [ 'computer', 'phone', 'fnos', 'router' ].indexOf(slug) < 0);
@@ -1704,7 +1716,7 @@ function parseArpClients(res) {
 }
 
 function parseClientNetMap(res) {
-	var out = { ports: {}, stations: {}, online: null, neigh: {}, hasNeigh: false, presence: {} };
+	var out = { ports: {}, stations: {}, station_info: {}, online: null, neigh: {}, hasNeigh: false, presence: {} };
 	if (!res || res.code !== 0 || !res.stdout) return out;
 	var txt = String(res.stdout).trim();
 	var a = txt.indexOf('{'), b = txt.lastIndexOf('}');
@@ -1713,6 +1725,7 @@ function parseClientNetMap(res) {
 		var obj = JSON.parse(txt.slice(a, b + 1));
 		if (obj && obj.ports && typeof obj.ports === 'object') out.ports = obj.ports;
 		if (obj && obj.stations && typeof obj.stations === 'object') out.stations = obj.stations;
+		if (obj && obj.station_info && typeof obj.station_info === 'object') out.station_info = obj.station_info;
 		if (obj && Array.isArray(obj.online)) out.online = obj.online.map(function (m) { return String(m || '').toUpperCase(); });
 		if (obj && obj.neigh && typeof obj.neigh === 'object') out.neigh = obj.neigh;
 		if (obj && obj.has_neigh != null) out.hasNeigh = !!Number(obj.has_neigh);
@@ -1920,6 +1933,13 @@ function clientConnInfo(mac, d, online) {
 	var ports = (d && d.netMap && d.netMap.ports) || {};
 	var legacy = (d && d.clientPorts) || {};
 	var ifname = stations[key] || ports[key] || legacy[key] || '';
+	var meta = deviceMetaFor(key);
+	var customAccess = meta && meta.access && meta.access !== 'auto' ? meta.access : '';
+	if (customAccess) {
+		if (customAccess === 'wired') return { txt: '有线', sub: '', icon: ICON.ethernet, title: '有线（自定义）' };
+		if (customAccess === 'wifi') return { txt: 'Wi-Fi', sub: '', icon: ICON.wifi, title: 'Wi-Fi（自定义）' };
+		return { txt: 'Wi-Fi', sub: String(customAccess).toUpperCase(), icon: ICON.wifi, title: 'Wi-Fi · ' + String(customAccess).toUpperCase() + '（自定义）' };
+	}
 	if (/^wlan0$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '2.4G', icon: ICON.wifi, title: 'Wi-Fi · 2.4G（' + ifname + '）' };
 	if (/^wlan1$/i.test(ifname)) return { txt: 'Wi-Fi', sub: '5G', icon: ICON.wifi, title: 'Wi-Fi · 5G（' + ifname + '）' };
 	if (/^(wlan|ra\d|rax\d|wl|phy\d+-ap)/i.test(ifname)) return { txt: 'Wi-Fi', sub: String(ifname).toUpperCase(), icon: ICON.wifi, title: 'Wi-Fi · ' + String(ifname).toUpperCase() };
@@ -1975,16 +1995,61 @@ function parseDeviceNames(stdout) {
 	return out;
 }
 
+function parseDeviceMeta(stdout) {
+	try {
+		var raw = JSON.parse(String(stdout || '{}'));
+		if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+		var names = {}, meta = {};
+		Object.keys(raw).forEach(function (mac) {
+			var k = String(mac || '').toUpperCase();
+			if (!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(k)) return;
+			var item = raw[mac] || {};
+			if (item.name) names[k] = String(item.name);
+			meta[k] = { icon: String(item.icon || 'auto'), access: String(item.access || 'auto') };
+		});
+		return { names: names, meta: meta };
+	} catch (e) { return null; }
+}
+
 function loadDeviceNames() {
-	return fs.exec('/usr/libexec/lusion-device-names').catch(function () { return null; }).then(function (res) {
-		state.deviceNames = (res && res.code === 0) ? parseDeviceNames(res.stdout) : {};
-		return state.deviceNames;
+	return fs.exec('/usr/libexec/lusion-device-meta', [ 'get' ]).catch(function () { return null; }).then(function (res) {
+		if (res && res.code === 0) {
+			var parsed = parseDeviceMeta(res.stdout);
+			if (parsed) {
+				state.deviceNames = parsed.names;
+				state.deviceMeta = parsed.meta;
+				return state.deviceNames;
+			}
+		}
+		return fs.exec('/usr/libexec/lusion-device-names').catch(function () { return null; }).then(function (old) {
+			state.deviceNames = (old && old.code === 0) ? parseDeviceNames(old.stdout) : {};
+			state.deviceMeta = {};
+			return state.deviceNames;
+		});
 	});
 }
 
 function deviceAlias(mac) {
 	var k = String(mac || '').toUpperCase();
 	return (state.deviceNames && state.deviceNames[k]) || '';
+}
+
+function deviceMetaFor(mac) {
+	var k = String(mac || '').toUpperCase();
+	return (state.deviceMeta && state.deviceMeta[k]) || null;
+}
+
+var META_ICON_KIND = {
+	phone: 'phone', tablet: 'phone', laptop: 'computer', desktop: 'computer',
+	tv: 'tv', nas: 'nas', camera: 'camera', speaker: 'speaker',
+	printer: 'printer', game: 'console', router: 'router', iot: 'iot'
+};
+
+function metaIcon(mac) {
+	var meta = deviceMetaFor(mac);
+	if (!meta || !meta.icon || meta.icon === 'auto') return null;
+	var kind = META_ICON_KIND[meta.icon];
+	return kind ? localIcon(kind) : null;
 }
 
 function clientDisplayName(c) {
@@ -2010,6 +2075,8 @@ function clientDetailEditNote(draft) {
 
 function clientDetailIcon(c) {
 	var mac = String((c && c.macaddr) || '').toUpperCase();
+	var custom = metaIcon(mac);
+	if (custom) return custom.html;
 	var kind = hostKindFromName(((c && c.hostname) || '') + ' ' + deviceAlias(mac));
 	if (kind === 'camera') return ICON.camera;
 	if (kind === 'speaker') return ICON.speaker;
@@ -2052,6 +2119,21 @@ function clientDetailInnerHtml() {
 	var mac = String(c.macaddr || '').toUpperCase();
 	var conn = clientConnInfo(mac, d, online);
 	var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
+	var sinfo = (d.netMap && d.netMap.station_info && (d.netMap.station_info[mac] || d.netMap.station_info[mac.toLowerCase()])) || null;
+	var wifiSection = '';
+	if (sinfo) {
+		var sigTxt = sinfo.signal != null ? (sinfo.signal + ' dBm' + (sinfo.snr != null ? ' · SNR ' + sinfo.snr + ' dB' : '')) : '--';
+		var rxTxt = sinfo.rx_rate != null ? (sinfo.rx_rate + ' Mbps') : '--';
+		var txTxt = sinfo.tx_rate != null ? (sinfo.tx_rate + ' Mbps') : '--';
+		var connTimeTxt = sinfo.connected_time != null && Number(sinfo.connected_time) > 0 ? fmtUptime(Number(sinfo.connected_time)) : '--';
+		wifiSection = '<div class="ls-cd-sec-label">无线信息' + (sinfo.wifi_gen ? ' · ' + esc(sinfo.wifi_gen) : '') + '</div>' +
+			'<div class="ls-cd-grid">' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.wifi + '信号</span><span class="v">' + esc(sigTxt) + '</span></div>' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.clock + '连接时长</span><span class="v mono' + (connTimeTxt === '--' ? ' is-muted' : '') + '">' + esc(connTimeTxt) + '</span></div>' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.down + '协商下行</span><span class="v">' + esc(rxTxt) + '</span></div>' +
+				'<div class="ls-cd-tile"><span class="k">' + ICON.up + '协商上行</span><span class="v">' + esc(txTxt) + '</span></div>' +
+			'</div>';
+	}
 	if (!online && conn.txt === '—') connTxt = '离线';
 	var tr = c.traffic || trafficForMac(mac, d);
 	var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
@@ -2126,6 +2208,7 @@ function clientDetailInnerHtml() {
 			'<div class="ls-cd-tile"><span class="k">' + conn.icon + '连接方式</span><span class="v">' + esc(connTxt) + '</span></div>' +
 			'<div class="ls-cd-tile"><span class="k">' + ICON.pulse + '实时速率</span><span class="v"><span class="down">↓ ' + rdown.v + ' ' + rdown.u + '</span> <small>·</small> <span class="up">↑ ' + rup.v + ' ' + rup.u + '</span></span></div>' +
 		'</div>' +
+		wifiSection +
 		'<div class="ls-cd-sec-label">在线记录</div>' +
 		'<div class="ls-cd-grid">' +
 			'<div class="ls-cd-tile"><span class="k">' + ICON.clock + '上线时间</span><span class="v mono' + (onlineAt ? '' : ' is-muted') + '">' + esc(onlineTxt) + '</span></div>' +
@@ -2409,8 +2492,9 @@ function clientsBody(d) {
 		var tr = c.traffic || trafficForMac(mac, d);
 		var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 		var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
-		var r = fmtRate(down + up);
-		var active = (down + up) > 0;
+		var r = d.pendingClient ? { v: '--', u: '' } : fmtRate(down + up);
+		var active = !d.pendingClient && (down + up) > 0;
+		var rateTitle = d.pendingClient ? '正在读取客户端速率…' : ('下载 ' + fmtRate(down).v + ' ' + fmtRate(down).u + ' · 上传 ' + fmtRate(up).v + ' ' + fmtRate(up).u);
 		var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
 		var connTitle = conn.title;
 		if (!c.online && conn.txt === '—') {
@@ -2426,7 +2510,7 @@ function clientsBody(d) {
 			'<span class="ls-crow-name">' + esc(name) + '</span></div>' +
 			'<span class="ls-crow-ip mono" title="' + esc(ip) + '">' + esc(ip || '--') + '</span>' +
 			'<span class="ls-crow-conn" title="' + esc(connTitle) + '"><span class="ls-crow-conn-ico">' + conn.icon + '</span>' + esc(connTxt) + '</span>' +
-			'<span class="ls-crow-rate' + (active ? ' active' : '') + '" title="下载 ' + fmtRate(down).v + ' ' + fmtRate(down).u + ' · 上传 ' + fmtRate(up).v + ' ' + fmtRate(up).u + '">' +
+			'<span class="ls-crow-rate' + (active ? ' active' : '') + '" title="' + esc(rateTitle) + '">' +
 			'<span class="ls-spark' + (active ? ' on' : '') + '">' + ICON.wave + '</span>' +
 			'<strong>' + r.v + ' <small>' + r.u + '</small></strong></span>' +
 			'</div>';
@@ -3718,7 +3802,7 @@ return view.extend({
 	load: function () {
 		return Promise.all([
 			uci.load('lusion').catch(function () {}),
-			collect(),
+			collect(true),
 			loadDeviceNames()
 		]).then(function (r) { return r[1]; });
 	},
@@ -3940,13 +4024,16 @@ return view.extend({
 			var rx = fmtRate(next.rx), tx = fmtRate(next.tx);
 			var el, html;
 
-			if ((el = $('ls-kpi-rx'))) el.innerHTML = rx.v + ' <small>' + rx.u + '</small>';
-			if ((el = $('ls-kpi-tx'))) el.innerHTML = tx.v + ' <small>' + tx.u + '</small>';
-			if ((el = $('ls-kpi-conn'))) el.innerHTML = (next.conn != null ? next.conn : '--') + ' <small>/ ' + (next.connMax != null ? next.connMax : '--') + '</small>';
+			if ((el = $('ls-kpi-rx'))) setHtmlCached(el, rx.v + ' <small>' + rx.u + '</small>');
+			if ((el = $('ls-kpi-tx'))) setHtmlCached(el, tx.v + ' <small>' + tx.u + '</small>');
+			if ((el = $('ls-kpi-conn'))) setHtmlCached(el, (next.conn != null ? next.conn : '--') + ' <small>/ ' + (next.connMax != null ? next.connMax : '--') + '</small>');
 			if ((el = $('ls-kpi-connbar')) && next.conn != null && next.connMax) el.style.width = Math.min(100, next.conn / next.connMax * 100).toFixed(1) + '%';
-			if ((el = $('ls-kpi-leases'))) el.innerHTML = clientOnlineCount(next) + ' <small>台</small>';
-			if ((el = $('ls-kpi-clientstat'))) el.innerHTML = '<i class="ls-dot"></i>' + esc(clientStatText(next));
-			if ((el = $('ls-client-count'))) el.textContent = clientStatText(next);
+			if ((el = $('ls-kpi-leases'))) setHtmlCached(el, clientOnlineCount(next) + ' <small>台</small>');
+			if ((el = $('ls-kpi-clientstat'))) setHtmlCached(el, '<i class="ls-dot"></i>' + esc(clientStatText(next)));
+			if ((el = $('ls-client-count'))) {
+				var statTxt = clientStatText(next);
+				if (el.textContent !== statTxt) el.textContent = statTxt;
+			}
 			if ((el = $('ls-traffic-body'))) setHtmlCached(el, renderChart(trafficSamples(state.range), state.range));
 			if ((el = $('ls-resources-body'))) setHtmlCached(el, resourcesBody(next));
 			if ((el = $('ls-clients-body'))) {
@@ -3958,8 +4045,9 @@ return view.extend({
 			}
 			if ((el = $('ls-wan-body'))) setHtmlCached(el, wanInfoBody(next));
 			if ((el = $('ls-wan-proto'))) {
-				el.className = 'ls-pill ' + (next.up ? 'ok' : 'err');
-				el.innerHTML = '<i class="ls-dot"></i>' + esc(next.main && next.main.proto ? String(next.main.proto).toUpperCase() : '--');
+				var pcls = 'ls-pill ' + (next.up ? 'ok' : 'err');
+				if (el.className !== pcls) el.className = pcls;
+				setHtmlCached(el, '<i class="ls-dot"></i>' + esc(next.main && next.main.proto ? String(next.main.proto).toUpperCase() : '--'));
 			}
 			state.d = next;
 			syncClientDetail(next);
@@ -3987,8 +4075,9 @@ return view.extend({
 			if (wifiPill && next.wifi) {
 				var winfo = wifiStatusInfo(next.wifi);
 				if (winfo) {
-					wifiPill.className = 'ls-pill ' + winfo.cls;
-					wifiPill.innerHTML = '<i class="ls-dot"></i>' + esc(winfo.label);
+					var wcls = 'ls-pill ' + winfo.cls;
+					if (wifiPill.className !== wcls) wifiPill.className = wcls;
+					setHtmlCached(wifiPill, '<i class="ls-dot"></i>' + esc(winfo.label));
 				}
 			}
 		}
@@ -4017,15 +4106,40 @@ return view.extend({
 				refreshing = false;
 			});
 		}
+		/* Client traffic snapshot is the heaviest RPC (~58 KB); only keep its
+		   3 s cadence while the clients card is actually near the viewport. */
+		if (window.IntersectionObserver) {
+			var clientBody = root.querySelector('#ls-clients-body');
+			if (clientBody) {
+				new IntersectionObserver(function (entries) {
+					var vis = !!(entries[0] && entries[0].isIntersecting);
+					var prev = state.clientsVisible;
+					state.clientsVisible = vis;
+					if (vis && prev === false)
+						refresh();
+				}, { rootMargin: '120px' }).observe(clientBody);
+			}
+		}
 		poll.add(function () {
 			/* Do not burn router CPU while the dashboard tab is in the background. */
 			if (document.hidden)
+				return Promise.resolve();
+			/* poll.add runs immediately once; skip that duplicate of the initial collect. */
+			if (Date.now() - state.lastCollectAt < 2000)
 				return Promise.resolve();
 			return refresh();
 		}, POLL_SECONDS);
 		document.addEventListener('visibilitychange', function () {
 			if (!document.hidden && root.isConnected)
 				refresh();
+		});
+		/* The first collect only renders the fast path; fill slow cards right
+		   after the first frame so it never blocks first paint. */
+		requestAnimationFrame(function () {
+			setTimeout(function () {
+				if (root.isConnected)
+					refresh();
+			}, 0);
 		});
 
 		resolveClientIcons(root);

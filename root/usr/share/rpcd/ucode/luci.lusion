@@ -1,0 +1,71 @@
+'use strict';
+import { query as connections_query } from '/usr/share/lusion/ucode/connections.uc';
+import * as static_ip from '/usr/share/lusion/ucode/static_ip.uc';
+import * as device_meta from '/usr/share/lusion/ucode/device_meta.uc';
+import * as wol from '/usr/share/lusion/ucode/wol.uc';
+
+const methods = {
+	connections: {
+		args: {
+			ip: '', proto: '', state: '', q: '', limit: 0,
+			view: '', group_by: '', scope: '', weight: ''
+		},
+		call: function(req) {
+			return connections_query(req.args ?? {});
+		}
+	},
+
+	static_ip_get: {
+		args: { mac: '' },
+		call: function(req) {
+			return static_ip.get(req.args ?? {});
+		}
+	},
+
+	static_ip_save: {
+		args: {
+			mac: '', action: '', ip: '', name: '',
+			gateway_mode: '', dns_mode: '', dns: ''
+		},
+		call: function(req) {
+			return static_ip.save(req.args ?? {});
+		}
+	},
+
+	device_meta_get: {
+		args: {},
+		call: function() {
+			return device_meta.get_all();
+		}
+	},
+
+	device_get: {
+		args: {},
+		call: function() {
+			return device_meta.get_all();
+		}
+	},
+
+	device_meta_save: {
+		args: { mac: '', name: '', icon: '', access: '' },
+		call: function(req) {
+			return device_meta.save(req.args ?? {});
+		}
+	},
+
+	device_save: {
+		args: { mac: '', name: '', icon: '', access: '' },
+		call: function(req) {
+			return device_meta.save(req.args ?? {});
+		}
+	},
+
+	wake: {
+		args: { mac: '', iface: '' },
+		call: function(req) {
+			return wol.wake(req.args ?? {});
+		}
+	}
+};
+
+return { 'luci.lusion': methods };

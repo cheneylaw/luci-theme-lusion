@@ -1370,13 +1370,51 @@ return baseclass.extend({
 		this.isHome = this.path[1] === HOME_SEG || this.path[1] === 'dashboard' || this.path.length <= 1;
 
 		this.buildSidebar();
-		this.buildMobilePanel();
-		this.buildDock();
+		this.bindMobile();
+		this.maybeBuildDock();
 		this.buildCrumbs();
 		this.initLang();
 		this.initTheme();
 		LusionUpdater.init(fs);
 		this.renderTabs();
+	},
+
+	/* Build the mobile drawer only when opened; desktop pages never need its DOM. */
+	bindMobile: function () {
+		var self = this;
+		var build = function () {
+			if (self._mobileBuilt)
+				return;
+			self._mobileBuilt = true;
+			self.buildMobilePanel();
+		};
+		var btn = document.querySelector('#ls-menu-btn');
+		if (btn && !btn._lsLusionBound) {
+			btn._lsLusionBound = true;
+			btn.addEventListener('click', build);
+		}
+		if (document.body.classList.contains('ls-menu-open'))
+			build();
+	},
+
+	/* The bottom dock is mobile-only; defer its DOM on desktop until the viewport narrows. */
+	maybeBuildDock: function () {
+		var self = this;
+		var build = function () {
+			if (self._dockBuilt)
+				return;
+			self._dockBuilt = true;
+			self.buildDock();
+		};
+		var mq = window.matchMedia ? window.matchMedia('(max-width: 900px)') : null;
+		if (!mq || mq.matches) {
+			build();
+			return;
+		}
+		if (mq.addEventListener)
+			mq.addEventListener('change', function () { if (mq.matches) build(); });
+		else if (mq.addListener)
+			mq.addListener(function () { if (mq.matches) build(); });
 	},
 
 	/* ---------- shared group builder ---------- */
@@ -1881,20 +1919,8 @@ return baseclass.extend({
 				setOpen(false);
 		});
 
-		/* resolve the proper display name for the current theme once on load */
-		callUciGet('luci', 'main').then(function (main) {
-			return callUciGet('luci', 'themes').then(function (raw) {
-				var cur = Object.keys(raw || {}).filter(function (k) {
-					return k.charAt(0) !== '.' && raw[k] === (main && main.mediaurlbase);
-				})[0];
-				if (cur && nameEl) {
-					nameEl.textContent = cur;
-					btn.setAttribute('data-current', cur);
-					btn.setAttribute('title', uiIsEn() ? 'Current theme: ' + cur + ', click to switch' : '当前主题：' + cur + '，点击切换');
-					btn.setAttribute('aria-label', uiIsEn() ? 'Current theme: ' + cur + ', click to switch' : '当前主题：' + cur + '，点击切换');
-				}
-			});
-		}).catch(function () {});
+		/* The current theme name is rendered by header.ut; only query the installed
+		   theme list when the picker is actually opened. */
 	},
 
 	/* ---------- interface language switcher ---------- */
