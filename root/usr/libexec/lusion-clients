@@ -49,6 +49,7 @@ done
 # Wireless netdevs: mac80211 / cfg80211 expose wireless/ or phy80211; also
 # cover common vendor driver names used by MTK/Airoha builds.
 HAS_WIFI=0
+WIFI_IFS=""
 for d in /sys/class/net/*; do
 	i="${d##*/}"
 	[ -d "$d" ] || continue
@@ -57,20 +58,32 @@ for d in /sys/class/net/*; do
 	esac
 	if [ -d "$d/wireless" ] || [ -e "$d/phy80211" ] || echo "$i" | grep -Eq '^(wlan[0-9]+|ra[0-9]+|rax[0-9]+|phy[0-9]+-ap[0-9]+)$'; then
 		HAS_WIFI=1
-		if [ -x /usr/libexec/lusion-stations ]; then
+		WIFI_IFS="$WIFI_IFS $i"
+	fi
+done
+
+# Rich station details (signal / rates / association time) via one ucode pass.
+# Skipped entirely on routers without wireless interfaces to keep polling cheap.
+# If the helper fails or reports no stations, fall back to iwinfo assoclist so
+# Wi-Fi clients never disappear from the list just because ubus iwinfo is broken.
+: > "$TMP/stations_awk"
+STATIONS_OK=0
+if [ "$HAS_WIFI" = 1 ] && [ -x /usr/libexec/lusion-stations ]; then
+	if /usr/libexec/lusion-stations awk > "$TMP/stations_awk" 2>/dev/null && grep -q '^S ' "$TMP/stations_awk"; then
+		STATIONS_OK=1
+	else
+		: > "$TMP/stations_awk"
+	fi
+fi
+for i in $WIFI_IFS; do
+	if [ "$HAS_WIFI" = 1 ]; then
+		if [ "$STATIONS_OK" = 1 ]; then
 			: > "$TMP/w_$i"
 		else
 			iwinfo "$i" assoclist 2>/dev/null > "$TMP/w_$i" || : > "$TMP/w_$i"
 		fi
 	fi
 done
-
-# Rich station details (signal / rates / association time) via one ucode pass.
-# Skipped entirely on routers without wireless interfaces to keep polling cheap.
-: > "$TMP/stations_awk"
-if [ "$HAS_WIFI" = 1 ] && [ -x /usr/libexec/lusion-stations ]; then
-	/usr/libexec/lusion-stations awk > "$TMP/stations_awk" 2>/dev/null || : > "$TMP/stations_awk"
-fi
 
 # Bridge port membership + FDB snapshot per bridge.
 while IFS= read -r br; do

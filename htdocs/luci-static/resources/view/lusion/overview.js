@@ -112,6 +112,14 @@ var UI_EN_MAP = {
 	'关闭': 'Close',
 	'该设备没有 MAC 地址': 'This device has no MAC address',
 	'设备信息': 'Device info',
+	'无线信息': 'Wireless info',
+	'信号': 'Signal',
+	'连接时长': 'Connected time',
+	'协商下行': 'Negotiated RX',
+	'协商上行': 'Negotiated TX',
+	'有线（自定义）': 'Wired (custom)',
+	'Wi-Fi（自定义）': 'Wi-Fi (custom)',
+	'正在读取客户端速率…': 'Reading client rates…',
 	'IP 地址': 'IP address',
 	'MAC 地址': 'MAC address',
 	'连接方式': 'Connection',
@@ -209,6 +217,9 @@ var UI_EN_RULES = [
 	[/^1 核 · (.+)$/, '1C · $1'],
 	[/^(\d+) 核 · (.+)$/, '$1C · $2'],
 	[/^核心 (.+) 占用 (.+)$/, 'Core $1 usage $2'],
+	[/^无线信息( · .+)?$/, 'Wireless info$1'],
+	[/^Wi-Fi · (.+)（自定义）$/, 'Wi-Fi · $1 (custom)'],
+	[/（自定义）/g, ' (custom)'],
 	[/^备注名最多 (\d+) 个字符$/, 'Alias can be up to $1 characters'],
 	[/^检测到 (\d+) 个设备$/, '$1 devices detected'],
 	[/^(\d+) 个端口 · (\d+) 台设备$/, '$1 ports · $2 devices'],
@@ -1001,6 +1012,7 @@ var state = {
 	clientTraffic: {},
 	deviceNames: {},
 	deviceMeta: {},
+	clientsVisible: null,
 	detail: null,
 	collapsed: (function () {
 		try {
@@ -1029,11 +1041,6 @@ function cachedCall(key, ttl, loader) {
 	}).catch(function () {
 		return hit ? hit.v : null;
 	});
-}
-
-function clientTrafficTtl() {
-	/* keep live client rates only while the client card is in view (or if IO is unavailable) */
-	return state.clientsVisible === false ? 30000 : 3000;
 }
 
 function pickMain(ifaces) {
@@ -1106,28 +1113,31 @@ function readStaticExec(path, key) {
 function collect(fast) {
 	state.lastCollectAt = Date.now();
 	var hasVendorTraffic = !!(state.clientTraffic && Object.keys(state.clientTraffic).length);
+	/* Do not fetch the heavy traffic snapshots while the clients card is off-screen.
+	   Keep the original 3 s live cadence whenever it is visible (or IO is unavailable). */
+	var skipTraffic = !!(fast || state.clientsVisible === false);
 	return Promise.all([
 		boardInfo(),
-		cachedCall('info', 3000, function () { return callInfo().catch(function () { return null; }); }),
-		cachedCall('ifaces', 6000, function () { return callIfaces().catch(function () { return null; }); }),
-		cachedCall('devices', 15000, function () { return callDevices().catch(function () { return null; }); }),
-		cachedCall('leases', 15000, function () { return callLeases(); }),
+		callInfo().catch(function () { return null; }),
+		callIfaces().catch(function () { return null; }),
+		callDevices().catch(function () { return null; }),
+		cachedCall('leases', 10000, function () { return callLeases(); }),
 		readText('/proc/stat'),
 		readText('/proc/meminfo'),
 		readText('/proc/net/dev'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_count'),
 		readText('/proc/sys/net/netfilter/nf_conntrack_max'),
-		cachedCall('temp', 5000, function () {
+		cachedCall('temp', 10000, function () {
 			return readTemps().then(function (t) {
 				if (t != null) return t;
 				return fs.exec('/usr/libexec/lusion-temp').catch(function () { return null; }).then(parseTempRes);
 			});
 		}),
 		cachedCall('pon', 10000, function () { return fs.exec('/usr/libexec/lusion-pon'); }),
-		fast ? Promise.resolve(null) : cachedCall('traffic', clientTrafficTtl(), function () { return callTraffic(); }),
-		fast ? Promise.resolve(null) : cachedCall('wired', 60000, function () { return callWired(); }),
-		fast ? Promise.resolve(null) : cachedCall('usb', 60000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
-		cachedCall('wifi', 30000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
+		skipTraffic ? Promise.resolve(null) : callTraffic().catch(function () { return null; }),
+		fast ? Promise.resolve(null) : cachedCall('wired', 15000, function () { return callWired(); }),
+		fast ? Promise.resolve(null) : cachedCall('usb', 15000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
+		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
 		fast ? Promise.resolve(null) : cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
 		Promise.resolve(null),
@@ -1137,7 +1147,7 @@ function collect(fast) {
 		cachedCall('history', 30000, function () { return readText('/tmp/luci-client-history.json'); }),
 		cachedCall('arp', 10000, function () { return fs.exec('/usr/libexec/luci-arp'); }),
 		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
-		(fast || hasVendorTraffic) ? Promise.resolve(null) : cachedCall('clientTrafficFallback', 15000, function () { return fs.exec('/usr/libexec/lusion-client-traffic'); }),
+		(skipTraffic || hasVendorTraffic) ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
 		readText('/proc/net/nf_flowtable_summary')
 	]).then(function (r) {
 		var now = Date.now();
@@ -1161,7 +1171,7 @@ function collect(fast) {
 			cpuModel: parseCpuModel(r[19]),
 			socModel: parseSocModel(r[20]),
 			flowtable: parseFlowtableSummary(r[26]),
-			pendingClient: !!fast,
+			pendingClient: skipTraffic,
 			now: now
 		};
 
@@ -4081,10 +4091,12 @@ return view.extend({
 				}
 			}
 		}
-		var refreshing = false;
+		var refreshing = false, refreshQueued = false;
 		function refresh() {
-			if (refreshing)
+			if (refreshing) {
+				refreshQueued = true;
 				return Promise.resolve();
+			}
 			refreshing = true;
 			return collect().then(function (next) {
 				update(next);
@@ -4104,19 +4116,28 @@ return view.extend({
 				}
 			}).catch(function () {}).then(function () {
 				refreshing = false;
+				if (refreshQueued && root.isConnected) {
+					refreshQueued = false;
+					return refresh();
+				}
 			});
 		}
-		/* Client traffic snapshot is the heaviest RPC (~58 KB); only keep its
-		   3 s cadence while the clients card is actually near the viewport. */
+		/* Client traffic snapshots are the heaviest RPC (~58 KB). Start hidden
+		   when an observer is available, skip them off-screen, and refresh
+		   immediately once the client card comes back into view. */
 		if (window.IntersectionObserver) {
 			var clientBody = root.querySelector('#ls-clients-body');
 			if (clientBody) {
+				state.clientsVisible = false;
 				new IntersectionObserver(function (entries) {
 					var vis = !!(entries[0] && entries[0].isIntersecting);
 					var prev = state.clientsVisible;
 					state.clientsVisible = vis;
-					if (vis && prev === false)
-						refresh();
+					if (vis) {
+						delete slowCache.traffic;
+						if (prev !== true)
+							refresh();
+					}
 				}, { rootMargin: '120px' }).observe(clientBody);
 			}
 		}
