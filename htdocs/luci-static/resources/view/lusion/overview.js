@@ -1531,9 +1531,7 @@ function resourcesBody(d) {
 		var npuOn = hwCount > 0;
 		var npuStateTxt = npuOn ? '开' : '关';
 		npuHtml = '<button type="button" class="ls-hw-npu-pill ' + (npuOn ? 'is-active' : 'is-off') + '" data-npu-open title="NPU 卸载：' + npuStateTxt + ' · 点击查看详情" aria-label="NPU 卸载' + npuStateTxt + '，点击查看详情" aria-haspopup="dialog">' +
-			'<i></i><span class="ls-hw-npu-key">NPU</span>' +
-			'<span class="ls-hw-npu-val"><strong>' + npuStateTxt + '</strong></span>' +
-			'<svg class="ls-hw-npu-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>';
+			'<i></i><span class="ls-hw-npu-key">NPU</span></button>';
 	}
 	var cpuHead = '<div class="ls-hw-cpu-head' + (npuHtml ? ' has-npu' : '') + '">' +
 		'<span class="ls-hw-label">CPU</span>' +
