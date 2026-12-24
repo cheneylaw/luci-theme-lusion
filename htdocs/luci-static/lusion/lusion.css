@@ -1577,6 +1577,66 @@ body.ls-body .table {
 	margin: 0 0 12px;
 }
 .ls-table-scroll > .table { min-width: 100%; width: max-content; margin-bottom: 0 !important; }
+
+/* Network diagnostics uses a layout table (input + action per cell), not a data
+ * table. Lay its cells out as a responsive grid so inputs and action controls
+ * stay inside the card instead of widening the page on narrow screens. */
+body.ls-body[data-page="admin-network-diagnostics"] .ls-table-scroll {
+	overflow: visible;
+	width: 100%;
+	max-width: 100%;
+}
+body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) {
+	display: block;
+	box-sizing: border-box;
+	width: 100% !important;
+	min-width: 0 !important;
+	max-width: 100% !important;
+	overflow: visible !important;
+	padding: 14px;
+}
+body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) > tbody {
+	display: block;
+	width: 100%;
+}
+body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) .tr {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+	gap: 14px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) .td {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent !important;
+	overflow: visible !important;
+}
+body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) .td > input,
+body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) .td > select {
+	width: 100%;
+	min-width: 0;
+	margin: 0 !important;
+}
+body.ls-body[data-page="admin-network-diagnostics"] .td > .diag-action {
+	display: flex;
+	align-items: center;
+	align-self: stretch;
+	min-width: 0;
+	margin: 0;
+}
+body.ls-body[data-page="admin-network-diagnostics"] .td > .diag-action > .cbi-button,
+body.ls-body[data-page="admin-network-diagnostics"] .td > .diag-action > .cbi-dropdown {
+	margin: 0 !important;
+	max-width: 100%;
+}
 body.ls-body .table .tr { background: transparent; border-bottom: 1px solid var(--ls-line); }
 body.ls-body .table .tr:last-child { border-bottom: 0; }
 body.ls-body .table .th {
@@ -4599,6 +4659,21 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		min-width: 0;
 		max-width: 100%;
 		flex: 1 1 100%;
+	}
+
+	/* Network diagnostics: stack the command cells in one column with dividers,
+	   matching the mobile card layout instead of a three-column table row. */
+	body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) {
+		padding: 12px;
+	}
+	body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) .tr {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	body.ls-body[data-page="admin-network-diagnostics"] .table:has(.diag-action) .td + .td {
+		margin-top: 12px;
+		padding-top: 12px;
+		border-top: 1px solid var(--ls-line);
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table {
 		display: block !important;
