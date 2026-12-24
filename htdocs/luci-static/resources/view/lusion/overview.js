@@ -86,6 +86,8 @@ var UI_EN_MAP = {
 	'当前未启用': 'Not enabled',
 	'硬件卸载流': 'Hardware-offloaded flows',
 	'流表连接总数': 'Total flowtable connections',
+	'NPU 频率': 'NPU frequency',
+	'当前 PPU 频率': 'Current PPU clock',
 	'CPU 占用率': 'CPU usage',
 	'实时更新': 'Live',
 	'每 3 秒刷新；卸载数为流表硬件卸载条数，FLOW 为流表连接总数。': 'Refreshes every 3 s; Offload is the flowtable hardware-offloaded count, FLOW is the total flowtable connections.',
@@ -600,6 +602,14 @@ function parseFlowtableSummary(text) {
 		connections: conn ? parseInt(conn[1], 10) : null,
 		hw: parseInt(hw[1], 10)
 	};
+}
+
+function parseNpuFreq(text) {
+	if (text == null) return null;
+	var m = String(text).trim().match(/^(\d+)/);
+	if (!m) return null;
+	var mhz = parseInt(m[1], 10);
+	return mhz > 0 && mhz < 5000 ? mhz : null;
 }
 
 function parseMeminfo(text) {
@@ -1243,7 +1253,7 @@ function collect(fast) {
 		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
 		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
 		fast ? Promise.resolve(null) : cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
-		Promise.resolve(null),
+		fs.exec('/usr/libexec/lusion-npu').catch(function () { return null; }),
 		readStaticText('/proc/cpuinfo', 'cpuinfo'),
 		readStaticExec('/usr/libexec/lusion-soc', 'soc'),
 		cachedCall('hostHints', 60000, function () { return callHostHints(); }),
@@ -1270,7 +1280,7 @@ function collect(fast) {
 			wifi: parseWifiRes(r[15]),
 			cpuFreq: parseFreq(r[16]),
 			wifiTemp: parseTempRes(r[17]),
-			flow: (r[18] && typeof r[18] === 'object') ? r[18] : null,
+			npuFreq: parseNpuFreq(r[18]),
 			cpuModel: parseCpuModel(r[19]),
 			socModel: parseSocModel(r[20]),
 			flowtable: parseFlowtableSummary(r[26]),
@@ -1511,7 +1521,7 @@ function npuInlineHtml(d) {
 	if (d.cpuX86 || !d.flowtable || d.flowtable.hw == null) return '';
 	var m = npuMetrics(d);
 	var hwTxt = m.hw == null ? '--' : String(m.hw);
-	var flowTxt = m.flow == null ? '--' : String(m.flow);
+	var freqTxt = d.npuFreq == null ? '--' : String(d.npuFreq);
 	return '<div class="ls-hw-npu-grid">' +
 		'<div class="ls-hw-npu-tile">' +
 			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg>NPU 硬件加速</span>' +
@@ -1524,9 +1534,9 @@ function npuInlineHtml(d) {
 			'<span class="ls-hw-npu-s">硬件卸载流</span>' +
 		'</div>' +
 		'<div class="ls-hw-npu-tile">' +
-			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="7" r="2.2"/><circle cx="18.5" cy="7" r="2.2"/><circle cx="12" cy="17.5" r="2.2"/><path d="M7.7 7h8.6M6.8 9l4 6.7M17.2 9l-4 6.7"/></svg>FLOW</span>' +
-			'<span class="ls-hw-npu-v">' + esc(flowTxt) + (m.flow == null ? '' : '<small>条</small>') + '</span>' +
-			'<span class="ls-hw-npu-s">流表连接总数</span>' +
+			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13.5l3.6-3.6"/><circle cx="12" cy="14" r="1.4"/></svg>NPU 频率</span>' +
+			'<span class="ls-hw-npu-v">' + esc(freqTxt) + (d.npuFreq == null ? '' : '<small>MHz</small>') + '</span>' +
+			'<span class="ls-hw-npu-s">当前 PPU 频率</span>' +
 		'</div>' +
 	'</div>';
 }
