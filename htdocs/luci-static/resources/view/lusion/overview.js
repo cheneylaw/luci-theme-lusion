@@ -85,6 +85,9 @@ var UI_EN_MAP = {
 	'硬件转发已生效': 'Hardware forwarding active',
 	'当前未启用': 'Not enabled',
 	'硬件卸载流': 'Hardware-offloaded flows',
+	'软件转发流': 'Software-forwarded flows',
+	'切换显示 Flow 数量': 'Switch to Flow count',
+	'切换显示硬件卸载数量': 'Switch to hardware offload count',
 	'流表连接总数': 'Total flowtable connections',
 	'NPU 频率': 'NPU frequency',
 	'当前 PPU 频率': 'Current PPU clock',
@@ -599,9 +602,14 @@ function parseFlowtableSummary(text) {
 	var hw = text.match(/(?:^|\s)hw=(\d+)/);
 	if (!hw) return null;
 	var conn = text.match(/(?:^|\s)connections=(\d+)/);
+	var sw = text.match(/(?:^|\s)sw=(\d+)/);
+	var hwVal = parseInt(hw[1], 10);
+	var connVal = conn ? parseInt(conn[1], 10) : null;
+	var swVal = sw ? parseInt(sw[1], 10) : (connVal != null ? Math.max(0, connVal - hwVal) : null);
 	return {
-		connections: conn ? parseInt(conn[1], 10) : null,
-		hw: parseInt(hw[1], 10)
+		connections: connVal,
+		hw: hwVal,
+		sw: swVal
 	};
 }
 
@@ -1163,6 +1171,7 @@ var state = {
 	nat: null,
 	natBusy: false,
 	natTimer: null,
+	npuFlowView: false,
 	clientPorts: {},
 	wiredHosts: [],
 	clientTraffic: {},
@@ -1568,7 +1577,9 @@ function npuInlineHtml(d) {
 	if (!hasFlow && d.npuFreq == null) return '';
 	var m = npuMetrics(d);
 	var hwTxt = m.hw == null ? '--' : String(m.hw);
+	var flowTxt = m.flow == null ? '--' : String(m.flow);
 	var freqTxt = d.npuFreq == null ? '--' : String(d.npuFreq);
+	var flowView = !!state.npuFlowView;
 	var tiles = '';
 	if (hasFlow) {
 		tiles += '<div class="ls-hw-npu-tile">' +
@@ -1576,10 +1587,15 @@ function npuInlineHtml(d) {
 			'<span class="ls-hw-npu-v' + (m.on ? ' is-on' : '') + '">' + (m.on ? '开' : '关') + '</span>' +
 			'<span class="ls-hw-npu-s">' + (m.on ? '硬件转发已生效' : '当前未启用') + '</span>' +
 		'</div>' +
-		'<div class="ls-hw-npu-tile">' +
-			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 11 12 15.5 16.5 11"/><path d="M4 19h16"/></svg>卸载</span>' +
-			'<span class="ls-hw-npu-v">' + esc(hwTxt) + (m.hw == null ? '' : '<small>条</small>') + '</span>' +
-			'<span class="ls-hw-npu-s">硬件卸载流</span>' +
+		'<div class="ls-hw-npu-tile is-switch' + (flowView ? ' is-flow' : '') + '" role="button" tabindex="0" data-npu-toggle aria-pressed="' + (flowView ? 'true' : 'false') + '" title="' + (flowView ? '切换显示硬件卸载数量' : '切换显示 Flow 数量') + '" aria-label="' + (flowView ? '切换显示硬件卸载数量' : '切换显示 Flow 数量') + '">' +
+			'<span class="ls-hw-npu-toggle" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 5.2h9.2M9.2 2.8l2.4 2.4-2.4 2.4M13.6 10.8H4.4M6.8 8.4l-2.4 2.4 2.4 2.4"/></svg></span>' +
+			(flowView
+				? '<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/></svg>FLOW</span>' +
+				  '<span class="ls-hw-npu-v">' + esc(flowTxt) + (m.flow == null ? '' : '<small>条</small>') + '</span>' +
+				  '<span class="ls-hw-npu-s">软件转发流</span>'
+				: '<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 11 12 15.5 16.5 11"/><path d="M4 19h16"/></svg>卸载</span>' +
+				  '<span class="ls-hw-npu-v">' + esc(hwTxt) + (m.hw == null ? '' : '<small>条</small>') + '</span>' +
+				  '<span class="ls-hw-npu-s">硬件卸载流</span>') +
 		'</div>';
 	}
 	tiles += '<div class="ls-hw-npu-tile">' +
@@ -1678,7 +1694,11 @@ function resourcesBody(d) {
 function npuMetrics(d) {
 	var ft = d && d.flowtable;
 	var hw = ft && ft.hw != null ? Math.max(0, Number(ft.hw) || 0) : null;
-	var flow = ft && ft.connections != null ? Math.max(0, Number(ft.connections) || 0) : null;
+	var flow = null;
+	if (ft && ft.sw != null)
+		flow = Math.max(0, Number(ft.sw) || 0);
+	else if (ft && ft.connections != null && hw != null)
+		flow = Math.max(0, Number(ft.connections) - hw);
 	return { on: hw != null && hw > 0, hw: hw, flow: flow };
 }
 
@@ -4728,11 +4748,23 @@ return view.extend({
 			}
 		}, true);
 
+		function toggleNpuView() {
+			state.npuFlowView = !state.npuFlowView;
+			var body = root.querySelector('#ls-resources-body');
+			if (body)
+				setHtmlCached(body, resourcesBody(state.d || d));
+		}
+
 		/* collapse buttons + traffic range tabs */
 		root.addEventListener('click', function (ev) {
 			var natBtn = ev.target.closest ? ev.target.closest('[data-nat-refresh]') : null;
 			if (natBtn) {
 				if (!natBtn.disabled) forceRefreshNat();
+				return;
+			}
+			var npuTile = ev.target.closest ? ev.target.closest('[data-npu-toggle]') : null;
+			if (npuTile) {
+				toggleNpuView();
 				return;
 			}
 			var crow = ev.target.closest ? ev.target.closest('.ls-crow[data-client-key]') : null;
@@ -4777,6 +4809,12 @@ return view.extend({
 
 		root.addEventListener('keydown', function (ev) {
 			if (ev.key !== 'Enter' && ev.key !== ' ') return;
+			var npuTile = ev.target && ev.target.closest ? ev.target.closest('[data-npu-toggle]') : null;
+			if (npuTile && ev.target === npuTile) {
+				ev.preventDefault();
+				toggleNpuView();
+				return;
+			}
 			var crow = ev.target && ev.target.closest ? ev.target.closest('.ls-crow[data-client-key]') : null;
 			if (!crow || ev.target !== crow) return;
 			ev.preventDefault();
