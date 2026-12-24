@@ -98,6 +98,14 @@ status_out() {
 				fi
 			fi
 		fi
+		# A completed update belongs to the version it installed. If the installed
+		# version has since been changed (for example by a manual package upgrade),
+		# the old completion record is stale and must not be shown as a pending update.
+		if [ "$_state" = "done" ] && [ -n "$_cur" ] && [ -n "$_target" ] && [ "$_target" != "$_cur" ]; then
+			rm -f "$STATUS_FILE" "$PID_FILE" "${PID_FILE}.dl" 2>/dev/null
+			printf '{"state":"idle","stage":"","progress":0,"version":"","bytes":0,"total":0,"error":""}\n'
+			return 0
+		fi
 		cat "$STATUS_FILE"
 	else
 		printf '{"state":"idle","stage":"","progress":0,"version":"","bytes":0,"total":0,"error":""}\n'

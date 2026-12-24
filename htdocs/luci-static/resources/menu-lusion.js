@@ -253,6 +253,29 @@ var LusionUpdater = (function () {
 		return (Date.now() / 1000 - Number(st.updated_at)) < sec;
 	}
 
+	function verParts(v) {
+		var m = String(v || '').replace(/^v/i, '').trim().match(/^(\d+)\.(\d+)\.(\d+)(?:-r(\d+))?/);
+		if (!m) return null;
+		return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ? Number(m[4]) : 1];
+	}
+
+	function cmpVersion(a, b) {
+		var pa = verParts(a);
+		var pb = verParts(b);
+		if (!pa || !pb) return 0;
+		for (var i = 0; i < 4; i++) {
+			if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+		}
+		return 0;
+	}
+
+	/* Classify a finished-update record against the version rendered on this page. */
+	function doneState(st) {
+		if (!st || st.state !== 'done' || !st.version) return '';
+		var c = cmpVersion(st.version, pageVersion);
+		return c > 0 ? 'newer' : (c < 0 ? 'stale' : 'current');
+	}
+
 	function errorText(code) {
 		switch (code) {
 		case 'network': return '无法连接 GitHub，请检查路由器网络后重试';
@@ -738,6 +761,7 @@ var LusionUpdater = (function () {
 	}
 
 	function updateTriggersDone(ver) {
+		if (cmpVersion(ver, pageVersion) <= 0) return;
 		for (var i = 0; i < triggers.length; i++) {
 			var t = triggers[i];
 			if (t.classList.contains('ls-ver-update')) {
@@ -793,7 +817,7 @@ var LusionUpdater = (function () {
 				pct = clamp(st.progress, 0, 100);
 				title = uiText('主题更新中 ' + Math.round(pct) + '%', 'Updating theme ' + Math.round(pct) + '%');
 				sub = stageLabel(st);
-			} else if (st.state === 'done' && st.version && st.version !== pageVersion) {
+			} else if (doneState(st) === 'newer') {
 				visible = true;
 				cls = 'is-done';
 				title = uiText('主题已更新至 v' + st.version, 'Theme updated to v' + st.version);
@@ -940,7 +964,7 @@ var LusionUpdater = (function () {
 		});
 		els.toastBtn.addEventListener('click', function () {
 			var st = state.status;
-			if (st && st.state === 'done' && st.version && st.version !== pageVersion) {
+			if (doneState(st) === 'newer') {
 				window.location.reload();
 				return;
 			}
@@ -999,7 +1023,7 @@ var LusionUpdater = (function () {
 		if (isRunning(state.status)) {
 			state.minimized = false;
 			renderProgressModal(state.status);
-		} else if (state.status && state.status.state === 'done' && state.status.version !== pageVersion) {
+		} else if (doneState(state.status) === 'newer') {
 			state.minimized = false;
 			renderDone(state.status);
 		} else if (state.status && state.status.state === 'error' && isFresh(state.status, 600)) {
@@ -1188,7 +1212,8 @@ var LusionUpdater = (function () {
 		state.status = st;
 		stopPoll();
 		if (st.state === 'done') {
-			if (st.version && st.version !== pageVersion) {
+			var ds = doneState(st);
+			if (ds === 'newer') {
 				updateTriggersDone(st.version);
 				if (state.modalOpen) {
 					state.modalView = 'done';
@@ -1196,15 +1221,25 @@ var LusionUpdater = (function () {
 				}
 				syncToast();
 			} else {
-				// Fresh page after reload: server-rendered version is already current.
+				// Equal means this page is already on the installed version; older
+				// means a stale completion record from before an out-of-band upgrade.
 				state.status = null;
 				state.minimized = true;
+				if (ds === 'stale') state.check = null;
 				updateTriggersForCheck();
 				syncToast();
+				if (ds === 'stale') runCheck(false);
 			}
 			return;
 		}
 		if (st.state === 'error') {
+			if (st.version && pageVersion && cmpVersion(st.version, pageVersion) < 0) {
+				state.status = null;
+				state.minimized = true;
+				updateTriggersForCheck();
+				syncToast();
+				return;
+			}
 			updateTriggersForCheck();
 			if (state.modalOpen) {
 				state.modalView = 'update-error';
@@ -1293,12 +1328,12 @@ var LusionUpdater = (function () {
 				handleStatus(st, true);
 				return;
 			}
-			if (st && st.state === 'done' && st.version && st.version !== pageVersion) {
+			if (st && doneState(st) === 'newer') {
 				state.minimized = true;
 				handleStatus(st, false);
 				return;
 			}
-			if (st && st.state === 'error' && isFresh(st, 600) && st.version && st.version !== pageVersion) {
+			if (st && st.state === 'error' && isFresh(st, 600) && st.version && cmpVersion(st.version, pageVersion) > 0) {
 				state.minimized = true;
 				handleStatus(st, false);
 				return;
