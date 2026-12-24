@@ -129,6 +129,12 @@
 				"/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq": [
 					"read"
 				],
+				"/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_cur_freq": [
+					"read"
+				],
+				"/sys/kernel/debug/qca-nss-drv/stats/cpu_load_ubi": [
+					"read"
+				],
 				"/proc/cpuinfo": [
 					"read"
 				],

@@ -659,6 +659,14 @@ function parseFreq(khz) {
 	return (!n || isNaN(n)) ? null : n / 1000;
 }
 
+function parseNssLoad(txt) {
+	if (txt == null) return null;
+	var m = /([0-9]+(?:\.[0-9]+)?)\s*%/.exec(String(txt));
+	if (!m) return null;
+	var n = parseFloat(m[1]);
+	return (isNaN(n) || n < 0 || n > 100) ? null : n;
+}
+
 function fmtFreq(mhz) {
 	if (mhz == null || isNaN(mhz)) return '--';
 	return mhz >= 1000 ? (mhz / 1000).toFixed(2) + ' GHz' : Math.round(mhz) + ' MHz';
@@ -746,6 +754,40 @@ function parseTempRes(res) {
 
 function readText(path) {
 	return fs.read(path).catch(function () { return null; });
+}
+
+function readCpuFreq() {
+	if (staticData.cpuFreqPath)
+		return readText(staticData.cpuFreqPath);
+	var paths = [
+		'/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq',
+		'/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_cur_freq'
+	];
+	function tryPath(i) {
+		if (i >= paths.length) return Promise.resolve(null);
+		return readText(paths[i]).then(function (v) {
+			if (v != null && String(v).trim() !== '') {
+				staticData.cpuFreqPath = paths[i];
+				return v;
+			}
+			return tryPath(i + 1);
+		});
+	}
+	return tryPath(0);
+}
+
+function readNssLoad() {
+	if (staticData.nssUnsupported)
+		return Promise.resolve(null);
+	return readText('/sys/kernel/debug/qca-nss-drv/stats/cpu_load_ubi').then(function (txt) {
+		if (txt == null || String(txt).trim() === '') {
+			/* Not a QWRT/NSS device: remember it so every poll does not pay an
+			   extra failed rpcd file read. */
+			staticData.nssUnsupported = true;
+			return null;
+		}
+		return txt;
+	});
 }
 
 function readTemps() {
@@ -1241,7 +1283,7 @@ function collect(fast) {
 		fast ? Promise.resolve(null) : cachedCall('wired', 15000, function () { return callWired(); }),
 		fast ? Promise.resolve(null) : cachedCall('usb', 15000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
 		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
-		readText('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq'),
+		readCpuFreq(),
 		fast ? Promise.resolve(null) : cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
 		Promise.resolve(null),
 		readStaticText('/proc/cpuinfo', 'cpuinfo'),
@@ -1251,7 +1293,8 @@ function collect(fast) {
 		cachedCall('arp', 10000, function () { return fs.exec('/usr/libexec/luci-arp'); }),
 		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
 		(skipTraffic || hasVendorTraffic) ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
-		readText('/proc/net/nf_flowtable_summary')
+		readText('/proc/net/nf_flowtable_summary'),
+		cachedCall('nss', 5000, function () { return readNssLoad(); })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -1274,6 +1317,7 @@ function collect(fast) {
 			cpuModel: parseCpuModel(r[19]),
 			socModel: parseSocModel(r[20]),
 			flowtable: parseFlowtableSummary(r[26]),
+			nssLoad: parseNssLoad(r[27]),
 			pendingClient: skipTraffic,
 			now: now
 		};
@@ -1536,10 +1580,17 @@ function resourcesBody(d) {
 	var segs = '';
 	for (var i = 0; i < 6; i++)
 		segs += '<span class="ls-hw-cpu-seg' + (i < cs.onSegs ? ' is-on' : '') + '"></span>';
+	var nssHtml = '';
+	if (d.nssLoad != null && !isNaN(d.nssLoad)) {
+		var nssPct = Math.max(0, Math.min(100, Number(d.nssLoad)));
+		nssHtml = '<span class="ls-hw-nss-pill' + (nssPct > 0 ? ' is-on' : '') + '" title="NSS 协处理器负载 · QWRT cpu_load_ubi">' +
+			'<i></i>NSS <strong>' + nssPct.toFixed(0) + '%</strong></span>';
+	}
 	var cpuBlock = '<div class="ls-hw-cpu-card">' +
 		'<div class="ls-hw-cpu-card-top">' +
 			'<span class="ls-hw-cpu-card-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU 占用率</span>' +
 			'<strong class="ls-hw-cpu-card-v">' + esc(cs.pctTxt) + '</strong>' +
+			nssHtml +
 		'</div>' +
 		'<div class="ls-hw-cpu-segs">' + segs + '</div>' +
 		'<div class="ls-hw-cpu-foot">' +

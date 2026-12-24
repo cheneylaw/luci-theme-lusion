@@ -78,7 +78,9 @@ fi
 for i in $WIFI_IFS; do
 	if [ "$HAS_WIFI" = 1 ]; then
 		if [ "$STATIONS_OK" = 1 ]; then
-			: > "$TMP/w_$i"
+			# Non-empty marker so awk sees the interface as wireless even when
+			# station details came from the ucode helper.
+			echo wifi > "$TMP/w_$i"
 		else
 			iwinfo "$i" assoclist 2>/dev/null > "$TMP/w_$i" || : > "$TMP/w_$i"
 		fi
@@ -86,10 +88,21 @@ for i in $WIFI_IFS; do
 done
 
 # Bridge port membership + FDB snapshot per bridge.
+# QWRT/ImmortalWrt builds may ship busybox brctl without the iproute2 bridge
+# binary; fall back to brctl showstp (port-number map) + showmacs (remote MACs).
+HAS_BRIDGE_CMD=0
+command -v bridge >/dev/null 2>&1 && HAS_BRIDGE_CMD=1
+HAS_BRCTL=0
+command -v brctl >/dev/null 2>&1 && HAS_BRCTL=1
 while IFS= read -r br; do
 	[ -n "$br" ] || continue
 	ls "/sys/class/net/$br/brif" 2>/dev/null > "$TMP/p_$br"
-	bridge fdb show br "$br" 2>/dev/null > "$TMP/f_$br"
+	if [ "$HAS_BRIDGE_CMD" = 1 ] && bridge fdb show br "$br" > "$TMP/f_$br" 2>/dev/null && [ -s "$TMP/f_$br" ]; then
+		continue
+	elif [ "$HAS_BRCTL" = 1 ]; then
+		brctl showstp "$br" > "$TMP/t_$br" 2>/dev/null
+		brctl showmacs "$br" > "$TMP/m_$br" 2>/dev/null
+	fi
 done < "$TMP/bridges"
 
 # Neighbour table (states let us distinguish fresh ARP from stale entries).
@@ -102,11 +115,13 @@ fi
 # ARP fallback when iproute2/ip neigh is unavailable.
 [ -r /proc/net/arp ] && cp /proc/net/arp "$TMP/arp" 2>/dev/null || : > "$TMP/arp"
 
-# Input order matters: port membership + wireless interfaces must be known
-# before FDB lines are parsed.
+# Input order matters: port-number map, port membership and wireless interfaces
+# must be known before FDB / brctl showmacs lines are parsed.
 set -- "$TMP/state.in"
+for f in "$TMP"/t_*; do [ -f "$f" ] && set -- "$@" "$f"; done
 for f in "$TMP"/p_*; do [ -f "$f" ] && set -- "$@" "$f"; done
 for f in "$TMP"/w_*; do [ -f "$f" ] && set -- "$@" "$f"; done
+for f in "$TMP"/m_*; do [ -f "$f" ] && set -- "$@" "$f"; done
 for f in "$TMP"/f_*; do [ -f "$f" ] && set -- "$@" "$f"; done
 set -- "$@" "$TMP/stations_awk" "$TMP/neigh" "$TMP/arp"
 
@@ -144,6 +159,39 @@ BEGIN {
 			if (!(mac in station)) {
 				station[mac] = iface
 				sorder[++sn] = mac
+			}
+		}
+		next
+	}
+	if (f ~ /^t_/) {
+		br = substr(f, 3)
+		# brctl showstp prints "port number 1 (lan1)" or "1 (lan1)".
+		if (match($0, /[0-9]+[ \t]*\([^)]+\)/)) {
+			seg = substr($0, RSTART, RLENGTH)
+			pno = seg
+			sub(/[ \t]*\(.*$/, "", pno)
+			dev = seg
+			sub(/^.*\(/, "", dev)
+			sub(/\)$/, "", dev)
+			if (pno != "" && dev != "")
+				portmap[br SUBSEP pno] = dev
+		}
+		next
+	}
+	if (f ~ /^m_/) {
+		br = substr(f, 3)
+		pno = $1
+		mac = toupper($2)
+		loc = tolower($3)
+		if (mac ~ macre && pno != "" && (loc == "no" || loc == "0")) {
+			dev = portmap[br SUBSEP pno]
+			if (dev != "" && !(dev in wifi_iface)) {
+				if (!has_member[br] || ((br SUBSEP dev) in member)) {
+					if (!(mac in port)) {
+						port[mac] = dev
+						porder[++pn] = mac
+					}
+				}
 			}
 		}
 		next

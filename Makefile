@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-theme-lusion
 PKG_VERSION:=0.2.7
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=Apache-2.0
 PKGARCH:=all
 
@@ -65,7 +65,9 @@ define Package/luci-theme-lusion/postrm
 [ "$$1" = upgrade ] && exit 0
 uci -q delete luci.themes.Lusion
 if [ "$$(uci -q get luci.main.mediaurlbase)" = "/luci-static/lusion" ]; then
-	if [ -d /www/luci-static/bootstrap ]; then
+	if [ -d /www/luci-static/design ] && [ -f /etc/config/design ]; then
+		uci set luci.main.mediaurlbase=/luci-static/design
+	elif [ -d /www/luci-static/bootstrap ]; then
 		uci set luci.main.mediaurlbase=/luci-static/bootstrap
 	elif [ -d /www/luci-static/argon ]; then
 		uci set luci.main.mediaurlbase=/luci-static/argon
