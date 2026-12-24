@@ -1529,9 +1529,10 @@ function resourcesBody(d) {
 	if (!d.cpuX86 && d.flowtable && d.flowtable.hw != null) {
 		var hwCount = Math.max(0, Number(d.flowtable.hw) || 0);
 		var npuOn = hwCount > 0;
-		npuHtml = '<button type="button" class="ls-hw-npu-pill ' + (npuOn ? 'is-active' : 'is-off') + '" data-npu-open title="查看 NPU 卸载详情" aria-haspopup="dialog">' +
+		var npuStateTxt = npuOn ? '开' : '关';
+		npuHtml = '<button type="button" class="ls-hw-npu-pill ' + (npuOn ? 'is-active' : 'is-off') + '" data-npu-open title="NPU 卸载：' + npuStateTxt + ' · 点击查看详情" aria-label="NPU 卸载' + npuStateTxt + '，点击查看详情" aria-haspopup="dialog">' +
 			'<i></i><span class="ls-hw-npu-key">NPU</span>' +
-			'<span class="ls-hw-npu-val">卸载 <strong>' + (npuOn ? '开' : '关') + '</strong></span>' +
+			'<span class="ls-hw-npu-val"><strong>' + npuStateTxt + '</strong></span>' +
 			'<svg class="ls-hw-npu-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>';
 	}
 	var cpuHead = '<div class="ls-hw-cpu-head' + (npuHtml ? ' has-npu' : '') + '">' +
@@ -1541,8 +1542,10 @@ function resourcesBody(d) {
 			'<strong class="ls-hw-cpu-model" title="' + esc(cpuName) + '">' + esc(cpuName) + '</strong>' +
 			'<span class="ls-hw-cpu-meta">' + esc(cpuSpec) + '</span>' +
 		'</span>' +
-		'<span class="ls-hw-cpu-total" title="CPU 总占用" aria-label="CPU 总占用"><strong>' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong></span>' +
-		npuHtml +
+		'<span class="ls-hw-cpu-right">' +
+			'<span class="ls-hw-cpu-total" title="CPU 总占用" aria-label="CPU 总占用"><strong>' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong></span>' +
+			npuHtml +
+		'</span>' +
 	'</div>';
 
 	var mem = d.mem;

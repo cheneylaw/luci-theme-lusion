@@ -2466,11 +2466,10 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	border-color: rgba(124, 147, 255, .22);
 	color: #a5b4fc;
 }
-.ls-hw-cpu-total { margin-left: auto; flex: none; display: inline-flex; align-items: baseline; white-space: nowrap; font-size: 10.5px; color: var(--ls-text-3); }
+.ls-hw-cpu-right { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.ls-hw-cpu-total { flex: none; display: inline-flex; align-items: baseline; white-space: nowrap; font-size: 10.5px; color: var(--ls-text-3); }
 .ls-hw-cpu-total strong { font-size: 14px; font-weight: 700; color: var(--ls-text); font-variant-numeric: tabular-nums; }
-.ls-hw-cpu-head.has-npu .ls-hw-cpu-total { margin-left: 4px; }
 .ls-hw-npu-pill {
-	margin-left: auto;
 	flex: none;
 	display: inline-flex;
 	align-items: center;
@@ -2820,7 +2819,7 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 	.ls-hw-cpu-meta { font-size: 10px; }
 	.ls-hw-cpu-total { font-size: 10px; }
 	.ls-hw-cpu-total strong { font-size: 13px; }
-	.ls-hw-cpu-head.has-npu .ls-hw-cpu-total { margin-left: 1px; }
+	.ls-hw-cpu-right { gap: 5px; }
 	.ls-hw-arch { height: 16px; padding: 0 4px; font-size: 9px; border-radius: 4px; }
 	.ls-hw-npu-pill { height: 20px; padding: 0 5px; gap: 3px; font-size: 10px; }
 	.ls-hw-npu-chev { width: 9px; height: 9px; }
