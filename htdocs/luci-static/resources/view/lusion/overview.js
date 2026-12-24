@@ -88,6 +88,7 @@ var UI_EN_MAP = {
 	'流表连接总数': 'Total flowtable connections',
 	'NPU 频率': 'NPU frequency',
 	'当前 PPU 频率': 'Current PPU clock',
+	'NPU 时钟频率': 'NPU clock',
 	'CPU 占用率': 'CPU usage',
 	'实时更新': 'Live',
 	'每 3 秒刷新；卸载数为流表硬件卸载条数，FLOW 为流表连接总数。': 'Refreshes every 3 s; Offload is the flowtable hardware-offloaded count, FLOW is the total flowtable connections.',
@@ -1518,12 +1519,15 @@ function cpuCoreRowsHtml(cores) {
 }
 
 function npuInlineHtml(d) {
-	if (d.cpuX86 || !d.flowtable || d.flowtable.hw == null) return '';
+	if (d.cpuX86) return '';
+	var hasFlow = !!(d.flowtable && d.flowtable.hw != null);
+	if (!hasFlow && d.npuFreq == null) return '';
 	var m = npuMetrics(d);
 	var hwTxt = m.hw == null ? '--' : String(m.hw);
 	var freqTxt = d.npuFreq == null ? '--' : String(d.npuFreq);
-	return '<div class="ls-hw-npu-grid">' +
-		'<div class="ls-hw-npu-tile">' +
+	var tiles = '';
+	if (hasFlow) {
+		tiles += '<div class="ls-hw-npu-tile">' +
 			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg>NPU 硬件加速</span>' +
 			'<span class="ls-hw-npu-v' + (m.on ? ' is-on' : '') + '">' + (m.on ? '开' : '关') + '</span>' +
 			'<span class="ls-hw-npu-s">' + (m.on ? '硬件转发已生效' : '当前未启用') + '</span>' +
@@ -1532,13 +1536,14 @@ function npuInlineHtml(d) {
 			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 11 12 15.5 16.5 11"/><path d="M4 19h16"/></svg>卸载</span>' +
 			'<span class="ls-hw-npu-v">' + esc(hwTxt) + (m.hw == null ? '' : '<small>条</small>') + '</span>' +
 			'<span class="ls-hw-npu-s">硬件卸载流</span>' +
-		'</div>' +
-		'<div class="ls-hw-npu-tile">' +
-			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13.5l3.6-3.6"/><circle cx="12" cy="14" r="1.4"/></svg>NPU 频率</span>' +
-			'<span class="ls-hw-npu-v">' + esc(freqTxt) + (d.npuFreq == null ? '' : '<small>MHz</small>') + '</span>' +
-			'<span class="ls-hw-npu-s">当前 PPU 频率</span>' +
-		'</div>' +
+		'</div>';
+	}
+	tiles += '<div class="ls-hw-npu-tile">' +
+		'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13.5l3.6-3.6"/><circle cx="12" cy="14" r="1.4"/></svg>NPU 频率</span>' +
+		'<span class="ls-hw-npu-v">' + esc(freqTxt) + (d.npuFreq == null ? '' : '<small>MHz</small>') + '</span>' +
+		'<span class="ls-hw-npu-s">' + (hasFlow ? '当前 PPU 频率' : 'NPU 时钟频率') + '</span>' +
 	'</div>';
+	return '<div class="ls-hw-npu-grid' + (hasFlow ? '' : ' is-single') + '">' + tiles + '</div>';
 }
 
 function resourcesBody(d) {

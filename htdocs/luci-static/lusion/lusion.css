@@ -2464,6 +2464,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 .ls-hw-cpu-foot-l b { color: var(--ls-text-2); font-weight: 700; font-size: 10.5px; }
 .ls-hw-cpu-foot-r { margin-left: auto; }
 .ls-hw-npu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.ls-hw-npu-grid.is-single { grid-template-columns: minmax(0, 1fr); }
 .ls-hw-npu-tile {
 	display: flex;
 	flex-direction: column;

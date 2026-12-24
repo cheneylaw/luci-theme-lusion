@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.2.7**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.2.9**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -92,13 +92,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.2.7-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.2.9-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.7-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.9-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.2.7.tar.gz -C /
+tar -xzf lusion-files-v0.2.9.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -239,7 +239,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.7**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.9**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -304,6 +304,11 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - 侧栏二级菜单补齐图标（概览、进程、实时信息、WireGuard、路由、交换机、诊断、IPTV、Mesh、PON 等按分组路径匹配，未知项仍保留圆点）
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
+
+### v0.2.9
+- 修复：首页 NPU 频率在 ZTE 固件上无法显示具体数值的问题——LuCI `fs.exec()` 返回的 `{code, stdout}` 现在会正确解析；采集脚本按固件能力依次回退到 `oc_status` 的 `ppu_khz`、`npu_freq_mhz`、`pll_1376m_clk / 2`
+- 新增：达发 Airoha AN7581 / AN7583 平台兼容——从 CCF 注册的 `npu` 时钟读取 NPU 频率；无 ZTE flowtable 硬件卸载接口时，首页只展示单格 NPU 频率，不再依赖流表数据
+- 版本号：`0.2.9`（APK 包文件名按 OpenWrt 包规范为 `0.2.9-r1`）
 
 ### v0.2.7
 - 优化：首页「路由器状态」卡片重新排布——CPU 信息改为独立的「CPU 占用率」卡片（大号占用率 + 6 段进度条 + 型号 / 核心数 / 频率与各核心占用），更直观易读
@@ -448,7 +453,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.2.7）
+## 📝 当前版本说明（v0.2.9）
 
 - 在线更新会自动访问 GitHub Releases API（`api.github.com`）检查最新版本，并从 Release 下载对应的 `.apk` / `.ipk` 资产；需要路由器能够访问 GitHub，无外网或无法解析域名时会提示检查网络；
 - 更新内容区域最大高度约 5 行，超过后可滚动查看；
