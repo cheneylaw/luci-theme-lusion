@@ -34,7 +34,7 @@
 		lusion_css_v = ver_raw;
 	const css_st = fs.stat('/www' + media + '/lusion.css');
 	if (css_st?.mtime)
-		lusion_css_v += '-' + css_st.mtime;
+		lusion_css_v += '-' + css_st.mtime + (css_st.size ? '-' + css_st.size : '');
 
 	http.prepare_content('text/html; charset=UTF-8');
 -%}

@@ -24,11 +24,11 @@
 	let lusion_css_v = lusion_version;
 	const css_st = stat('/www' + media + '/lusion.css');
 	if (css_st?.mtime)
-		lusion_css_v = lusion_version + '-' + css_st.mtime;
+		lusion_css_v = lusion_version + '-' + css_st.mtime + (css_st.size ? '-' + css_st.size : '');
 	let base_css_v = lusion_version;
 	const base_st = stat('/www' + media + '/base.css');
 	if (base_st?.mtime)
-		base_css_v = lusion_version + '-' + base_st.mtime;
+		base_css_v = lusion_version + '-' + base_st.mtime + (base_st.size ? '-' + base_st.size : '');
 
 	/* bust browser cache when any translation catalog is added or updated */
 	const i18n_st = stat('/usr/lib/lua/luci/i18n');
