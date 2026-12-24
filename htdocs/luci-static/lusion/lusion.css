@@ -4450,6 +4450,21 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		grid-template-columns: minmax(0, 1fr) !important;
 		row-gap: 6px !important;
 	}
+	/* LuCI built-in port status uses an inline auto-fit grid of .ifacebox tiles;
+	   keep the ports in a responsive multi-column grid instead of one column. */
+	body.ls-body .cbi-section div[style*="grid-template-columns"]:has(> .ifacebox) {
+		grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)) !important;
+		gap: 8px !important;
+		row-gap: 8px !important;
+		justify-items: stretch !important;
+	}
+	body.ls-body .cbi-section div[style*="grid-template-columns"]:has(> .ifacebox) > .ifacebox {
+		width: auto !important;
+		min-width: 0 !important;
+		max-width: none !important;
+		margin: 0 !important;
+		justify-self: stretch;
+	}
 	body.ls-body .cbi-section > div[style*="display:flex"],
 	body.ls-body .cbi-section > div[style*="display: flex"] {
 		flex-wrap: wrap;
