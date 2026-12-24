@@ -21,6 +21,11 @@ var callLeases = rpc.declare({ object: 'luci-rpc', method: 'getDHCPLeases', expe
 var callHostHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
 var callTraffic = rpc.declare({ object: 'luci.client-traffic', method: 'snapshot', expect: { '': {} } });
 var callWired = rpc.declare({ object: 'luci.vantage', method: 'wired', expect: { '': {} } });
+var callStaticIpGet = rpc.declare({ object: 'luci.lusion', method: 'static_ip_get', params: [ 'mac' ], expect: { '': {} } });
+var callStaticIpSave = rpc.declare({ object: 'luci.lusion', method: 'static_ip_save', params: [ 'mac', 'action', 'ip', 'name' ], expect: { '': {} } });
+var callClientLimitSettings = rpc.declare({ object: 'luci.client-limits', method: 'settings', expect: { '': {} } });
+var callClientLimitList = rpc.declare({ object: 'luci.client-limits', method: 'list', expect: { '': {} } });
+var callSetClientLimit = rpc.declare({ object: 'luci.client-limits', method: 'set', params: [ 'mac', 'upload_bytes_per_sec', 'download_bytes_per_sec', 'connections' ], expect: { '': {} } });
 
 var CARD_KEY = 'lusion-cards-collapsed';
 var MAX_SAMPLES = 300;      /* 300 × 3 s = 15 minutes */
@@ -67,10 +72,61 @@ var UI_EN_MAP = {
 	'(空间不足)': '(low space)',
 	'温度': 'Temp',
 	'此设备未提供温度': 'Temperature unavailable',
-	'卸载': '·',
+	'卸载': 'Offload',
 	'条': '',
 	'CPU 总占用': 'Total CPU usage',
-	'NPU 硬件卸载流 · flowtable hw': 'NPU hardware-offloaded flows · flowtable hw',
+	'NPU 硬件卸载流 · flowtable hw': 'NPU offload details',
+	'查看 NPU 卸载详情': 'View NPU offload details',
+	'开': 'On',
+	'关': 'Off',
+	'未开启': 'Disabled',
+	'NPU 硬件加速': 'NPU hardware acceleration',
+	'实时指标': 'Live metrics',
+	'硬件转发已生效': 'Hardware forwarding active',
+	'当前未启用': 'Not enabled',
+	'硬件卸载流': 'Hardware-offloaded flows',
+	'流表连接总数': 'Total flowtable connections',
+	'CPU 占用率': 'CPU usage',
+	'实时更新': 'Live',
+	'每 3 秒刷新；卸载数为流表硬件卸载条数，FLOW 为流表连接总数。': 'Refreshes every 3 s; Offload is the flowtable hardware-offloaded count, FLOW is the total flowtable connections.',
+	'网络设置': 'Network settings',
+	'静态 IP 绑定': 'Static IP binding',
+	'客户端限速': 'Client rate limit',
+	'未绑定': 'Not bound',
+	'绑定': 'Bind',
+	'解绑': 'Unbind',
+	'设置': 'Set',
+	'读取中…': 'Loading…',
+	'暂不可用': 'Unavailable',
+	'不限': 'Unlimited',
+	'绑定静态 IP': 'Bind static IP',
+	'当前 IP 地址': 'Current IP address',
+	'当前分配方式': 'Current assignment',
+	'DHCP 动态': 'DHCP dynamic',
+	'静态绑定': 'Static binding',
+	'静态 IP 地址': 'Static IP address',
+	'仅支持 IPv4，需在 LAN 网段内，且不能与网关或其他设备冲突。': 'IPv4 only. The address must be inside the LAN subnet and must not conflict with the gateway or another device.',
+	'保存后会写入路由器 DHCP 静态租约，在设备下次续租或重连时生效，不会修改备注名。': 'Saving writes a DHCP static lease on the router. It takes effect on the device’s next lease renewal or reconnect and does not change its alias.',
+	'保存绑定': 'Save binding',
+	'设置客户端限速': 'Set client rate limit',
+	'下载速度': 'Download speed',
+	'上传速度': 'Upload speed',
+	'0 = 不限速': '0 = unlimited',
+	'最大 1000 MiB/s': 'Up to 1000 MiB/s',
+	'按线速计费': 'Metered at line rate',
+	'限速直接下发到 ZTE NPU；共用同一转发 MAC 的下级设备会共享这份限速额度。': 'Limits are programmed directly into the ZTE NPU; downstream devices sharing the same forwarding MAC share the quota.',
+	'保存限速': 'Save limit',
+	'请输入有效的 IPv4 地址': 'Enter a valid IPv4 address',
+	'请输入 0～1000 MiB/s 的数值': 'Enter a value from 0 to 1000 MiB/s',
+	'非零限速最小约 0.01 MiB/s': 'The smallest non-zero limit is about 0.01 MiB/s',
+	'静态 IP 已保存，设备下次续租或重连后生效': 'Static IP saved; it takes effect on the next lease renewal or reconnect',
+	'静态 IP 未变化': 'Static IP unchanged',
+	'已取消静态 IP 绑定，设备将恢复动态获取': 'Static IP binding removed; the device will use DHCP again',
+	'客户端限速已保存': 'Client rate limit saved',
+	'已取消客户端限速': 'Client rate limit removed',
+	'限速设置已保存，但尚未下发到 NPU，请稍后重试。': 'Rate limit saved but not yet applied to the NPU; try again later.',
+	'正在处理…': 'Working…',
+	'读取失败': 'Read failed',
 	'电脑': 'Computer',
 	'手机': 'Phone',
 	'电视 / 投影': 'TV / Projector',
@@ -229,6 +285,13 @@ var UI_EN_RULES = [
 	[/^保存后列表与详情会优先显示备注名「(.*)」；留空保存将恢复原主机名。$/, 'The list and details will prefer the alias “$1”; save an empty value to restore the original hostname.'],
 	[/^备注名留空，保存后将恢复显示原主机名「(.*)」。$/, 'Alias is empty; the original hostname “$1” will be shown again after saving.'],
 	[/^保存失败：(.*)$/, function (m, msg) { return 'Save failed: ' + localizeUiPlain(msg); }],
+	[/^实际限速 MAC：(.+)（同一转发 MAC 下的下级设备共同受限）$/, 'Actual rate-limit MAC: $1 (downstream devices sharing this forwarding MAC share the quota)'],
+	[/^IP 不在 LAN 网段内（(.+)）$/, 'IP is outside the LAN subnet ($1)'],
+	[/^IP (.+) 已被静态租约「(.+)」占用$/, 'IP $1 is already reserved for “$2”'],
+	[/^IP (.+) 正被设备「(.+)」使用（MAC (.+)），请更换其他地址$/, 'IP $1 is currently used by “$2” (MAC $3); choose another address'],
+	[/^IP (.+) 已被其他在线设备占用（MAC (.+)）$/, 'IP $1 is in use by another online device (MAC $2)'],
+	[/^不能与路由器 LAN 地址冲突$/, 'Conflicts with the router LAN address'],
+	[/^NPU 客户端限速接口不可用$/, 'NPU client rate limiting is unavailable'],
 	[/（原 ([^）]*)）/, ' (was $1)'],
 	[/（([^）]*)）/, ' ($1)'],
 	[/^查看设备详情：(.*)$/, 'View device details: $1'],
@@ -295,8 +358,8 @@ function localizeUiString(raw, isAttr) {
 	return loc === body ? out : m[1] + loc + m[3];
 }
 
-var UI_EN_ROOTS = '#ls-dash, #ls-port-tip, #ls-client-detail';
-var UI_EN_TREE_SELECTOR = '#ls-dash, #ls-dash *, #ls-port-tip, #ls-port-tip *, #ls-client-detail, #ls-client-detail *';
+var UI_EN_ROOTS = '#ls-dash, #ls-port-tip, #ls-client-detail, #ls-npu-modal, #ls-net-edit';
+var UI_EN_TREE_SELECTOR = '#ls-dash, #ls-dash *, #ls-port-tip, #ls-port-tip *, #ls-client-detail, #ls-client-detail *, #ls-npu-modal, #ls-npu-modal *, #ls-net-edit, #ls-net-edit *';
 var UI_EN_SKIP = '.ls-crow-name, .ls-cd-title, .ls-wifi-ssid, .ls-path-router .ls-path-title, .ls-path-child .ls-path-title';
 var overviewI18nObserver = null;
 
@@ -633,6 +696,46 @@ function parseCpuModel(text) {
 	m = text.match(/^(?:Processor|Hardware|cpu model)\s*:\s*(.+)$/im);
 	if (m && m[1].trim()) return m[1].trim();
 	return null;
+}
+
+/* Compact CPU architecture label for the CPU row. Board metadata is
+ * preferred; /proc/cpuinfo supplies ARM architecture digits and part names. */
+function cpuArchInfo(board, cpuinfo) {
+	var b = board || {};
+	var arch = String(b.architecture || '').trim();
+	var raw = String(b.system || '').trim();
+	var hint = [ arch, raw, b.model, b.board_name ].filter(Boolean).join(' ');
+	var label = '';
+	var m = hint.match(/\b(?:ARMv\d+[a-z]?|AArch64|aarch64|ARM64|arm64|x86_64|amd64)\b/i);
+	if (m) {
+		var tok = m[0];
+		if (/^(?:aarch64|arm64)$/i.test(tok)) label = 'ARMv8';
+		else if (/^(?:x86_64|amd64)$/i.test(tok)) label = 'x86_64';
+		else label = tok.replace(/^armv/i, 'ARMv');
+	}
+	if (!label) {
+		var ca = String(cpuinfo || '').match(/^CPU architecture\s*:\s*(\d+)/im);
+		if (ca) label = 'ARMv' + ca[1];
+	}
+	if (!label) {
+		var txt = String(cpuinfo || '');
+		if (/^vendor_id\s*:/im.test(txt)) label = 'x86_64';
+		else if (/^CPU implementer\s*:/im.test(txt)) label = 'ARM';
+	}
+	if (!label) return { label: '', title: '' };
+	var part = String(cpuinfo || '').match(/^CPU part\s*:\s*(0x[0-9a-f]+)/im);
+	var partName = part && ARM_CPU_PARTS[part[1].toLowerCase()] ? ARM_CPU_PARTS[part[1].toLowerCase()] : '';
+	var detail = raw || arch || label;
+	return {
+		label: label,
+		title: 'CPU 架构 · ' + detail + (partName ? ' / ' + partName : '')
+	};
+}
+
+function cpuFreqLabel(d) {
+	if (d && d.cpuFreq != null && !isNaN(d.cpuFreq))
+		return d.cpuFreq >= 1000 ? (d.cpuFreq / 1000).toFixed(1) + ' GHz' : Math.round(d.cpuFreq) + ' MHz';
+	return '--';
 }
 
 function parseTempRes(res) {
@@ -1007,6 +1110,7 @@ var state = {
 	nat: null,
 	natBusy: false,
 	natTimer: null,
+	npuOpen: false,
 	clientPorts: {},
 	wiredHosts: [],
 	clientTraffic: {},
@@ -1413,22 +1517,27 @@ function resourcesBody(d) {
 	var segs = '';
 	for (var i = 0; i < segCount; i++)
 		segs += '<span class="ls-hw-seg' + (i < onSegs ? ' is-on tone-' + cpuTone : '') + '"></span>';
-	var freqTxt = '--';
-	if (d.cpuFreq != null && !isNaN(d.cpuFreq))
-		freqTxt = d.cpuFreq >= 1000 ? (d.cpuFreq / 1000).toFixed(1) + ' GHz' : Math.round(d.cpuFreq) + ' MHz';
+	var freqTxt = cpuFreqLabel(d);
 	var cpuName = d.socModel || d.cpuModel || '--';
 	var cpuSpec = (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + freqTxt;
+	var arch = cpuArchInfo(d.board, d.cpuinfo);
+	var archHtml = arch.label
+		? '<span class="ls-hw-arch" title="' + esc(arch.title) + '">' + esc(arch.label) + '</span>'
+		: '';
 
 	var npuHtml = '';
 	if (!d.cpuX86 && d.flowtable && d.flowtable.hw != null) {
 		var hwCount = Math.max(0, Number(d.flowtable.hw) || 0);
-		npuHtml = '<span class="ls-hw-npu-pill' + (hwCount > 0 ? ' is-active' : '') + '" title="NPU 硬件卸载流 · flowtable hw">' +
+		var npuOn = hwCount > 0;
+		npuHtml = '<button type="button" class="ls-hw-npu-pill ' + (npuOn ? 'is-active' : 'is-off') + '" data-npu-open title="查看 NPU 卸载详情" aria-haspopup="dialog">' +
 			'<i></i><span class="ls-hw-npu-key">NPU</span>' +
-			'<span class="ls-hw-npu-val">卸载 <strong>' + hwCount + '</strong> 条</span></span>';
+			'<span class="ls-hw-npu-val">卸载 <strong>' + (npuOn ? '开' : '关') + '</strong></span>' +
+			'<svg class="ls-hw-npu-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>';
 	}
 	var cpuHead = '<div class="ls-hw-cpu-head' + (npuHtml ? ' has-npu' : '') + '">' +
 		'<span class="ls-hw-label">CPU</span>' +
 		'<span class="ls-hw-cpu-spec">' +
+			archHtml +
 			'<strong class="ls-hw-cpu-model" title="' + esc(cpuName) + '">' + esc(cpuName) + '</strong>' +
 			'<span class="ls-hw-cpu-meta">' + esc(cpuSpec) + '</span>' +
 		'</span>' +
@@ -1508,6 +1617,169 @@ function resourcesBody(d) {
 		'</div>' +
 		'</div>';
 	return html;
+}
+
+/* ---------- NPU hardware acceleration modal ---------- */
+
+function npuMetrics(d) {
+	var ft = d && d.flowtable;
+	var hw = ft && ft.hw != null ? Math.max(0, Number(ft.hw) || 0) : null;
+	var flow = ft && ft.connections != null ? Math.max(0, Number(ft.connections) || 0) : null;
+	return { on: hw != null && hw > 0, hw: hw, flow: flow };
+}
+
+function npuCpuStats(d) {
+	var cpuPct = d && d.cpu != null ? Math.max(0, Math.min(100, Number(d.cpu))) : null;
+	var onSegs = cpuPct == null ? 0 : Math.max(cpuPct > 0 ? 1 : 0, Math.round(cpuPct / 100 * 6));
+	var coreTxt = (d && Array.isArray(d.cpuCoresUsage) ? d.cpuCoresUsage : []).map(function (c) {
+		var pct = c && c.pct != null ? Math.max(0, Math.min(100, Number(c.pct))) : null;
+		return 'C' + (c && c.id != null ? c.id : '?') + ' ' + (pct != null ? pct.toFixed(0) + '%' : '--');
+	}).join(' · ');
+	return {
+		pct: cpuPct,
+		pctTxt: cpuPct != null ? cpuPct.toFixed(0) + '%' : '--',
+		onSegs: onSegs,
+		name: (d && (d.socModel || d.cpuModel)) || '--',
+		spec: (d && d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + cpuFreqLabel(d),
+		coreTxt: coreTxt
+	};
+}
+
+function npuModalInnerHtml(d) {
+	var m = npuMetrics(d);
+	var cs = npuCpuStats(d);
+	var hwTxt = m.hw == null ? '--' : String(m.hw);
+	var flowTxt = m.flow == null ? '--' : String(m.flow);
+	var seps = '';
+	for (var i = 0; i < 6; i++)
+		seps += '<span class="npu-cpu-seg' + (i < cs.onSegs ? ' is-on' : '') + '"></span>';
+	var npuIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2.2"/><path d="M9.5 3.2v3.8M12 3.2v3.8M14.5 3.2v3.8M9.5 17v3.8M12 17v3.8M14.5 17v3.8M3.2 9.5H7M3.2 12H7M3.2 14.5H7M18 9.5h3.8M18 12h3.8M18 14.5h3.8"/></svg>';
+	return '<div class="ls-cd-grab" aria-hidden="true"></div>' +
+		'<div class="ls-cd-head">' +
+			'<span class="ls-cd-icon npu-ico">' + npuIco + '</span>' +
+			'<div class="ls-cd-head-text">' +
+				'<div class="ls-cd-title-row">' +
+					'<h3 class="ls-cd-title" id="ls-npu-title">NPU 硬件加速</h3>' +
+					'<span class="ls-cd-status' + (m.on ? ' npu-on' : ' is-off') + '" id="npu-status-pill"><i></i>' + (m.on ? '已开启' : '未开启') + '</span>' +
+				'</div>' +
+				'<div class="ls-cd-sub">' + esc(cs.name) + ' · 硬件转发引擎</div>' +
+			'</div>' +
+			'<button type="button" class="ls-cd-close" data-npu-close aria-label="关闭">' + ICON.close + '</button>' +
+		'</div>' +
+		'<div class="ls-cd-sec-label">实时指标</div>' +
+		'<div class="npu-stats">' +
+			'<div class="npu-stat">' +
+				'<span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg>NPU 硬件加速</span>' +
+				'<span class="v' + (m.on ? ' is-on' : '') + '" id="npu-hw-val">' + (m.on ? '开' : '关') + '</span>' +
+				'<span class="s" id="npu-hw-sub">' + (m.on ? '硬件转发已生效' : '当前未启用') + '</span>' +
+			'</div>' +
+			'<div class="npu-stat">' +
+				'<span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 11 12 15.5 16.5 11"/><path d="M4 19h16"/></svg>卸载</span>' +
+				'<span class="v" id="npu-offload-val">' + esc(hwTxt) + (m.hw == null ? '' : '<small>条</small>') + '</span>' +
+				'<span class="s">硬件卸载流</span>' +
+			'</div>' +
+			'<div class="npu-stat">' +
+				'<span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="7" r="2.2"/><circle cx="18.5" cy="7" r="2.2"/><circle cx="12" cy="17.5" r="2.2"/><path d="M7.7 7h8.6M6.8 9l4 6.7M17.2 9l-4 6.7"/></svg>FLOW</span>' +
+				'<span class="v" id="npu-flow-val">' + esc(flowTxt) + (m.flow == null ? '' : '<small>条</small>') + '</span>' +
+				'<span class="s">流表连接总数</span>' +
+			'</div>' +
+		'</div>' +
+		'<div class="npu-cpu">' +
+			'<div class="npu-cpu-top">' +
+				'<span class="npu-cpu-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU 占用率</span>' +
+				'<strong class="npu-cpu-v" id="npu-cpu-v">' + esc(cs.pctTxt) + '</strong>' +
+			'</div>' +
+			'<div class="npu-cpu-segs" id="npu-cpu-segs">' + seps + '</div>' +
+			'<div class="npu-cpu-foot"><span id="npu-cpu-foot-left"><b>' + esc(cs.name) + '</b> · ' + esc(cs.spec) + '</span><span id="npu-cpu-foot-right">' + esc(cs.coreTxt || '--') + '</span></div>' +
+		'</div>' +
+		'<div class="ls-cd-note">' +
+			'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8h.01"/></svg>' +
+			'<span><span class="npu-live">实时更新</span> · 每 3 秒刷新；卸载数为流表硬件卸载条数，FLOW 为流表连接总数。</span>' +
+		'</div>';
+}
+
+function ensureNpuOverlay() {
+	var overlay = document.getElementById('ls-npu-modal');
+	if (overlay) return overlay;
+	overlay = document.createElement('div');
+	overlay.id = 'ls-npu-modal';
+	overlay.className = 'ls-cd-overlay ls-npu-overlay';
+	overlay.hidden = true;
+	overlay.innerHTML = '<div class="ls-cd-panel ls-npu-panel" role="dialog" aria-modal="true" aria-labelledby="ls-npu-title"></div>';
+	document.body.appendChild(overlay);
+	overlay.addEventListener('click', function (ev) {
+		if (ev.target === overlay) { closeNpuModal(); return; }
+		var btn = ev.target.closest ? ev.target.closest('[data-npu-close]') : null;
+		if (btn) closeNpuModal();
+	});
+	document.addEventListener('keydown', function (ev) {
+		if (ev.key !== 'Escape' || !state.npuOpen) return;
+		if (state.detail) return;
+		ev.preventDefault();
+		closeNpuModal();
+	});
+	return overlay;
+}
+
+function openNpuModal() {
+	var d = state.d;
+	if (!d || !d.flowtable || d.flowtable.hw == null) return;
+	var overlay = ensureNpuOverlay();
+	var panel = overlay.querySelector('.ls-cd-panel');
+	if (!panel) return;
+	state.npuOpen = true;
+	panel.innerHTML = npuModalInnerHtml(d);
+	overlay.hidden = false;
+	void overlay.offsetWidth;
+	overlay.classList.add('is-open');
+	document.body.classList.add('ls-npu-open');
+}
+
+function closeNpuModal() {
+	var overlay = document.getElementById('ls-npu-modal');
+	state.npuOpen = false;
+	document.body.classList.remove('ls-npu-open');
+	if (overlay) overlay.classList.remove('is-open');
+	setTimeout(function () {
+		if (!state.npuOpen && overlay) overlay.hidden = true;
+	}, 230);
+}
+
+function updateNpuModal(d) {
+	if (!state.npuOpen) return;
+	var overlay = document.getElementById('ls-npu-modal');
+	if (!overlay || overlay.hidden) return;
+	var $ = function (id) { return overlay.querySelector('#' + id); };
+	var m = npuMetrics(d);
+	var cs = npuCpuStats(d);
+	var pill = $('npu-status-pill');
+	if (pill) {
+		pill.className = 'ls-cd-status' + (m.on ? ' npu-on' : ' is-off');
+		pill.innerHTML = '<i></i>' + (m.on ? '已开启' : '未开启');
+	}
+	var hwVal = $('npu-hw-val');
+	if (hwVal) {
+		hwVal.className = 'v' + (m.on ? ' is-on' : '');
+		hwVal.textContent = m.on ? '开' : '关';
+	}
+	var hwSub = $('npu-hw-sub');
+	if (hwSub) hwSub.textContent = m.on ? '硬件转发已生效' : '当前未启用';
+	var offVal = $('npu-offload-val');
+	if (offVal) offVal.innerHTML = esc(m.hw == null ? '--' : String(m.hw)) + (m.hw == null ? '' : '<small>条</small>');
+	var flowVal = $('npu-flow-val');
+	if (flowVal) flowVal.innerHTML = esc(m.flow == null ? '--' : String(m.flow)) + (m.flow == null ? '' : '<small>条</small>');
+	var cpuVal = $('npu-cpu-v');
+	if (cpuVal) cpuVal.textContent = cs.pctTxt;
+	var segs = $('npu-cpu-segs');
+	if (segs) {
+		var kids = segs.children;
+		for (var i = 0; i < kids.length; i++)
+			kids[i].className = 'npu-cpu-seg' + (i < cs.onSegs ? ' is-on' : '');
+	}
+	var footL = $('npu-cpu-foot-left');
+	if (footL) footL.innerHTML = '<b>' + esc(cs.name) + '</b> · ' + esc(cs.spec);
+	var footR = $('npu-cpu-foot-right');
+	if (footR) footR.textContent = cs.coreTxt || '--';
 }
 
 /* ---------- online host device icons (firmware OUI database + type hints) ---------- */
@@ -1962,6 +2234,525 @@ function clientConnInfo(mac, d, online) {
 	return { txt: '—', sub: '', icon: ICON.ethernet, title: '未检测到在线连接' };
 }
 
+/* ---------- client network settings helpers ---------- */
+
+function rpcErrorMessage(err) {
+	var msg = err && err.message ? String(err.message) : '';
+	if (msg.indexOf('Error:') === 0) msg = msg.slice(6).trim();
+	return msg || '读取失败';
+}
+
+function validIpv4Text(raw) {
+	var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(raw || '').trim());
+	if (!m) return false;
+	for (var i = 1; i <= 4; i++) {
+		if (Number(m[i]) > 255) return false;
+		if (m[i].length > 1 && m[i].charAt(0) === '0') return false;
+	}
+	return true;
+}
+
+function limitRateText(bytes) {
+	var n = Number(bytes) || 0;
+	if (n <= 0) return '不限';
+	var mib = n / 1048576;
+	var val = Math.round(mib * 1000) / 1000;
+	return String(val);
+}
+
+function rateInputValue(bytes) {
+	var n = Number(bytes) || 0;
+	if (!n) return '0';
+	return String(Math.round(n / 1048576 * 1000) / 1000);
+}
+
+function limitPolicyActive(policy) {
+	return !!(policy && ((Number(policy.upload_bytes_per_sec) || 0) > 0 || (Number(policy.download_bytes_per_sec) || 0) > 0));
+}
+
+function limitShortText(policy) {
+	var down = policy ? Number(policy.download_bytes_per_sec) || 0 : 0;
+	var up = policy ? Number(policy.upload_bytes_per_sec) || 0 : 0;
+	return '↓ ' + limitRateText(down) + ' · ↑ ' + limitRateText(up);
+}
+
+function limitValueHtml(policy) {
+	var down = policy ? Number(policy.download_bytes_per_sec) || 0 : 0;
+	var up = policy ? Number(policy.upload_bytes_per_sec) || 0 : 0;
+	var html = '<span class="down">↓ ' + esc(limitRateText(down)) + '</span><small>·</small><span class="up">↑ ' + esc(limitRateText(up)) + '</span>';
+	if (down > 0 || up > 0) html += '<small class="unit">MiB/s</small>';
+	return html;
+}
+
+/* ZTE NPU limits are keyed by the forwarding MAC seen in ARP. When a client's
+ * active address is forwarded by exactly one different MAC, target that MAC. */
+function limitMacForClient(c, d) {
+	var own = normalizeMac(c && c.macaddr) || String((c && c.macaddr) || '').toUpperCase();
+	if (!own) return '';
+	var arp = {};
+	((d && d.arpClients) || []).forEach(function (a) {
+		var ip = normalizeRateAddress(a && a.ipaddr);
+		var mac = normalizeMac(a && a.macaddr);
+		if (ip && mac) arp[ip] = mac;
+	});
+	var addrs = [];
+	[].concat((c && c.activeAddresses) || [], [ pickClientIp(c) ]).forEach(function (ip) {
+		var norm = normalizeRateAddress(ip);
+		if (norm && addrs.indexOf(norm) < 0) addrs.push(norm);
+	});
+	var fwd = {};
+	addrs.forEach(function (ip) {
+		if (arp[ip] && arp[ip] !== own) fwd[arp[ip]] = 1;
+	});
+	var keys = Object.keys(fwd);
+	return keys.length === 1 ? keys[0] : own;
+}
+
+function detailNetworkHtml(dt, d) {
+	var net = dt.net || {};
+	var c = dt.client;
+	if (!dt.mac || !c) return '';
+	var ipVal, ipBtn;
+	if (net.ipError) {
+		ipVal = '<span class="ls-net-val is-muted">暂不可用</span>';
+		ipBtn = '<button type="button" class="ls-net-btn" disabled title="' + esc(net.ipError) + '">绑定</button>';
+	} else if (!net.ipLoaded) {
+		ipVal = '<span class="ls-net-val is-muted">读取中…</span>';
+		ipBtn = '<button type="button" class="ls-net-btn" disabled>绑定</button>';
+	} else if (net.ipBinding && net.ipBinding.bound) {
+		ipVal = '<span class="ls-net-val mono" title="' + esc(net.ipBinding.ip || '--') + '">' + esc(net.ipBinding.ip || '--') + '</span>';
+		ipBtn = '<button type="button" class="ls-net-btn" data-cd-action="ip-unbind"' + (net.ipBusy ? ' disabled' : '') + '>' + (net.ipBusy ? '正在处理…' : '解绑') + '</button>';
+	} else {
+		ipVal = '<span class="ls-net-val is-muted">未绑定</span>';
+		ipBtn = '<button type="button" class="ls-net-btn" data-cd-action="ip-bind">绑定</button>';
+	}
+
+	var limMac = limitMacForClient(c, d);
+	var policy = limMac && net.limits ? net.limits[limMac] : null;
+	var limVal, limBtn, limTitle = '', limCls = 'ls-net-val';
+	if (net.limitsError) {
+		limCls += ' is-muted';
+		limVal = '暂不可用';
+		limBtn = '<button type="button" class="ls-net-btn" disabled title="' + esc(net.limitsError) + '">设置</button>';
+	} else if (!net.limitsLoaded) {
+		limCls += ' is-muted';
+		limVal = '读取中…';
+		limBtn = '<button type="button" class="ls-net-btn" disabled>设置</button>';
+	} else {
+		limVal = limitValueHtml(policy);
+		limTitle = limitShortText(policy) + (limitPolicyActive(policy) ? ' MiB/s' : '');
+		limBtn = '<button type="button" class="ls-net-btn" data-cd-action="limit-set">设置</button>';
+	}
+
+	return '<div class="ls-cd-sec-label">网络设置</div>' +
+		'<div class="ls-cd-grid">' +
+			'<div class="ls-cd-tile ls-net-tile">' +
+				'<span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>静态 IP 绑定</span>' +
+				'<div class="ls-net-line">' + ipVal + ipBtn + '</div>' +
+			'</div>' +
+			'<div class="ls-cd-tile ls-net-tile">' +
+				'<span class="k">' + ICON.pulse + '客户端限速</span>' +
+				'<div class="ls-net-line"><span class="' + limCls + '"' + (limTitle ? ' title="' + esc(limTitle) + '"' : '') + '>' + limVal + '</span>' + limBtn + '</div>' +
+			'</div>' +
+		'</div>';
+}
+
+function setDetailNotice(dt, msg) {
+	if (!dt) return;
+	dt.error = '';
+	dt.notice = msg || '';
+	if (detailNoticeTimer) clearTimeout(detailNoticeTimer);
+	if (!msg) return;
+	detailNoticeTimer = setTimeout(function () {
+		if (state.detail === dt && dt.notice === msg) {
+			dt.notice = '';
+			renderClientDetail(true);
+		}
+	}, 3600);
+}
+
+function refreshDetailNetworkDom(dt) {
+	if (state.detail !== dt) return;
+	if (dt.editing || dt.busy) return;
+	renderClientDetail(true);
+}
+
+function loadStaticIpForDetail(dt) {
+	if (!dt || !dt.mac) return;
+	dt.net.ipLoading = true;
+	callStaticIpGet(dt.mac).then(function (res) {
+		if (state.detail !== dt) return;
+		if (!res || res.ok === false)
+			throw new Error((res && res.error) || '读取失败');
+		dt.net.ipBinding = res.binding || { bound: false, source: 'none', ip: '', name: '' };
+		dt.net.lanIp = res.lan_ip || '';
+		dt.net.ipLoaded = true;
+		dt.net.ipError = '';
+	}).catch(function (err) {
+		if (state.detail !== dt) return;
+		dt.net.ipError = rpcErrorMessage(err);
+		dt.net.ipLoaded = true;
+	}).then(function () {
+		if (state.detail !== dt) return;
+		dt.net.ipLoading = false;
+		refreshDetailNetworkDom(dt);
+	});
+}
+
+function loadLimitsForDetail(dt) {
+	if (!dt || !dt.mac) return;
+	dt.net.limitsLoading = true;
+	callClientLimitSettings().then(function (res) {
+		if (state.detail !== dt) return;
+		if (res && res.ok === false)
+			throw new Error(res.error || '读取失败');
+		var limits = res && res.limits && typeof res.limits === 'object' && !Array.isArray(res.limits) ? res.limits : {};
+		dt.net.limits = limits;
+		dt.net.limitsLoaded = true;
+		dt.net.limitsError = '';
+	}).catch(function (err) {
+		if (state.detail !== dt) return;
+		dt.net.limitsError = rpcErrorMessage(err);
+		dt.net.limitsLoaded = true;
+	}).then(function () {
+		if (state.detail !== dt) return;
+		dt.net.limitsLoading = false;
+		refreshDetailNetworkDom(dt);
+	});
+}
+
+function loadDetailNetwork(dt) {
+	loadStaticIpForDetail(dt);
+	loadLimitsForDetail(dt);
+}
+
+function ensureNetEditOverlay() {
+	var overlay = document.getElementById('ls-net-edit');
+	if (overlay) return overlay;
+	overlay = document.createElement('div');
+	overlay.id = 'ls-net-edit';
+	overlay.className = 'ls-cd-overlay ls-net-edit-overlay';
+	overlay.hidden = true;
+	overlay.innerHTML = '<div class="ls-cd-panel ls-net-edit-panel" role="dialog" aria-modal="true"></div>';
+	document.body.appendChild(overlay);
+	overlay.addEventListener('click', function (ev) {
+		if (!state.detail || !state.detail.sub) return;
+		if (ev.target === overlay) { closeNetSub(); return; }
+		var btn = ev.target.closest ? ev.target.closest('[data-net-action]') : null;
+		if (!btn) return;
+		var act = btn.getAttribute('data-net-action');
+		if (act === 'close' || act === 'cancel') closeNetSub();
+		else if (act === 'save') saveNetEdit();
+	});
+	overlay.addEventListener('input', function (ev) {
+		var dt = state.detail, sub = dt && dt.sub;
+		if (!sub || !ev.target) return;
+		var id = ev.target.id;
+		if (sub.type === 'ip' && id === 'ls-net-ip') {
+			sub.draft.ip = ev.target.value;
+			sub.error = '';
+			clearNetEditError(overlay);
+		} else if (sub.type === 'limit' && (id === 'ls-net-down' || id === 'ls-net-up')) {
+			if (id === 'ls-net-down') sub.draft.download = ev.target.value;
+			else sub.draft.upload = ev.target.value;
+			sub.error = '';
+			clearNetEditError(overlay);
+		}
+	});
+	overlay.addEventListener('keydown', function (ev) {
+		if (ev.key !== 'Enter' || !state.detail || !state.detail.sub) return;
+		if (ev.isComposing) return;
+		ev.preventDefault();
+		saveNetEdit();
+	});
+	return overlay;
+}
+
+function clearNetEditError(overlay) {
+	var err = overlay && overlay.querySelector('#ls-net-edit-error');
+	if (err) err.remove();
+}
+
+function netEditInnerHtml(dt) {
+	var sub = dt.sub;
+	if (!sub) return '';
+	var c = dt.client;
+	var name = clientDisplayName(c);
+	var mac = dt.mac;
+	var busy = !!sub.busy;
+	var errHtml = sub.error
+		? '<div class="ls-cd-msg is-error" id="ls-net-edit-error" role="alert">' + ICON.close + '<span>' + esc(sub.error) + '</span></div>'
+		: '';
+	var head;
+	if (sub.type === 'ip') {
+		var binding = dt.net.ipBinding || {};
+		var curIp = pickClientIp(c) || binding.ip || '--';
+		var assign = binding.bound ? '静态绑定' : 'DHCP 动态';
+		head = '<div class="ls-cd-grab" aria-hidden="true"></div>' +
+			'<div class="ls-cd-head">' +
+				'<span class="ls-cd-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg></span>' +
+				'<div class="ls-cd-head-text">' +
+					'<div class="ls-cd-title-row"><h3 class="ls-cd-title">绑定静态 IP</h3></div>' +
+					'<div class="ls-cd-sub">' + esc(name) + ' · <b>' + esc(mac) + '</b></div>' +
+				'</div>' +
+				'<button type="button" class="ls-cd-close" data-net-action="close" aria-label="关闭">' + ICON.close + '</button>' +
+			'</div>' +
+			'<div class="ls-cd-grid ls-net-info">' +
+				'<div class="ls-cd-tile"><span class="k">当前 IP 地址</span><span class="v mono">' + esc(curIp) + '</span></div>' +
+				'<div class="ls-cd-tile"><span class="k">当前分配方式</span><span class="v">' + esc(assign) + '</span></div>' +
+			'</div>' +
+			'<div class="ls-net-field-label">静态 IP 地址</div>' +
+			'<div class="ls-net-field">' +
+				'<span class="ls-net-field-ico ip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9z"/></svg></span>' +
+				'<input type="text" class="mono" id="ls-net-ip" maxlength="15" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.123.100" aria-label="静态 IP 地址" value="' + esc(sub.draft.ip || '') + '"' + (busy ? ' disabled' : '') + '>' +
+			'</div>' +
+			'<div class="ls-net-hint">仅支持 IPv4，需在 LAN 网段内，且不能与网关或其他设备冲突。</div>' +
+			errHtml +
+			'<div class="ls-cd-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>保存后会写入路由器 DHCP 静态租约，在设备下次续租或重连时生效，不会修改备注名。</span></div>' +
+			'<div class="ls-net-edit-foot">' +
+				'<button type="button" class="ls-cd-btn" data-net-action="cancel"' + (busy ? ' disabled' : '') + '>取消</button>' +
+				'<button type="button" class="ls-cd-btn is-primary" data-net-action="save"' + (busy ? ' disabled' : '') + '>' + (busy ? '保存中…' : '保存绑定') + '</button>' +
+			'</div>';
+		return head;
+	}
+
+	var limMac = sub.limitMac || mac;
+	var actual = limMac && limMac !== mac
+		? '<div class="ls-net-hint">实际限速 MAC：<b>' + esc(limMac) + '</b>（同一转发 MAC 下的下级设备共同受限）</div>'
+		: '';
+	head = '<div class="ls-cd-grab" aria-hidden="true"></div>' +
+		'<div class="ls-cd-head">' +
+			'<span class="ls-cd-icon is-limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-6 4.2 12 2.2-6H21"/></svg></span>' +
+			'<div class="ls-cd-head-text">' +
+				'<div class="ls-cd-title-row"><h3 class="ls-cd-title">设置客户端限速</h3></div>' +
+				'<div class="ls-cd-sub">' + esc(name) + ' · <b>' + esc(mac) + '</b></div>' +
+			'</div>' +
+			'<button type="button" class="ls-cd-close" data-net-action="close" aria-label="关闭">' + ICON.close + '</button>' +
+		'</div>' +
+		'<div class="ls-net-field-label">下载速度</div>' +
+		'<div class="ls-net-field is-amber">' +
+			'<span class="ls-net-field-ico down">' + ICON.down + '</span>' +
+			'<input type="text" id="ls-net-down" maxlength="8" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="下载速度" value="' + esc(sub.draft.download || '') + '"' + (busy ? ' disabled' : '') + '>' +
+			'<span class="ls-net-field-unit">MiB/s</span>' +
+		'</div>' +
+		'<div class="ls-net-field-label">上传速度</div>' +
+		'<div class="ls-net-field is-cyan">' +
+			'<span class="ls-net-field-ico up">' + ICON.up + '</span>' +
+			'<input type="text" id="ls-net-up" maxlength="8" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="上传速度" value="' + esc(sub.draft.upload || '') + '"' + (busy ? ' disabled' : '') + '>' +
+			'<span class="ls-net-field-unit">MiB/s</span>' +
+		'</div>' +
+		'<div class="ls-net-chips"><span class="ls-net-chip accent">0 = 不限速</span><span class="ls-net-chip">最大 1000 MiB/s</span><span class="ls-net-chip">按线速计费</span></div>' +
+		actual +
+		errHtml +
+		'<div class="ls-cd-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>限速直接下发到 ZTE NPU；共用同一转发 MAC 的下级设备会共享这份限速额度。</span></div>' +
+		'<div class="ls-net-edit-foot">' +
+			'<button type="button" class="ls-cd-btn" data-net-action="cancel"' + (busy ? ' disabled' : '') + '>取消</button>' +
+			'<button type="button" class="ls-cd-btn is-primary" data-net-action="save"' + (busy ? ' disabled' : '') + '>' + (busy ? '保存中…' : '保存限速') + '</button>' +
+		'</div>';
+	return head;
+}
+
+function renderNetEdit(force) {
+	var overlay = document.getElementById('ls-net-edit');
+	if (!overlay || overlay.hidden || !state.detail || !state.detail.sub) return;
+	if (state.detail.sub.busy && !force) return;
+	var panel = overlay.querySelector('.ls-cd-panel');
+	if (panel) panel.innerHTML = netEditInnerHtml(state.detail);
+}
+
+function focusNetEdit() {
+	setTimeout(function () {
+		var dt = state.detail;
+		if (!dt || !dt.sub) return;
+		var id = dt.sub.type === 'ip' ? 'ls-net-ip' : 'ls-net-down';
+		var inp = document.getElementById(id);
+		if (inp) {
+			inp.focus();
+			try {
+				var n = inp.value.length;
+				inp.setSelectionRange(n, n);
+			} catch (e) {}
+		}
+	}, 30);
+}
+
+function hideNetEditOverlay() {
+	var overlay = document.getElementById('ls-net-edit');
+	if (state.detail) state.detail.sub = null;
+	if (overlay) {
+		overlay.classList.remove('is-open');
+		setTimeout(function () {
+			if ((!state.detail || !state.detail.sub) && overlay) overlay.hidden = true;
+		}, 230);
+	}
+}
+
+function closeNetSub() {
+	var dt = state.detail;
+	if (!dt || !dt.sub || dt.sub.busy) return;
+	hideNetEditOverlay();
+	renderClientDetail(true);
+}
+
+function openNetSub(type) {
+	var dt = state.detail;
+	if (!dt || !dt.mac) return;
+	if (type === 'ip') {
+		if (dt.net.ipError || !dt.net.ipLoaded) return;
+		var binding = dt.net.ipBinding || {};
+		dt.sub = {
+			type: 'ip',
+			draft: { ip: binding.bound ? binding.ip : (pickClientIp(dt.client) || '') },
+			error: '',
+			busy: false
+		};
+	} else if (type === 'limit') {
+		if (dt.net.limitsError || !dt.net.limitsLoaded) return;
+		var limMac = limitMacForClient(dt.client, state.d || {});
+		var policy = (dt.net.limits || {})[limMac] || {};
+		dt.sub = {
+			type: 'limit',
+			limitMac: limMac,
+			draft: {
+				download: rateInputValue(Number(policy.download_bytes_per_sec) || 0),
+				upload: rateInputValue(Number(policy.upload_bytes_per_sec) || 0)
+			},
+			error: '',
+			busy: false
+		};
+	} else {
+		return;
+	}
+	var overlay = ensureNetEditOverlay();
+	overlay.hidden = false;
+	renderNetEdit(true);
+	void overlay.offsetWidth;
+	overlay.classList.add('is-open');
+	focusNetEdit();
+}
+
+function unbindStaticIp() {
+	var dt = state.detail;
+	if (!dt || dt.net.ipBusy) return;
+	dt.net.ipBusy = true;
+	dt.error = '';
+	dt.notice = '';
+	renderClientDetail(true);
+	callStaticIpSave(dt.mac, 'delete', '', '').then(function (res) {
+		if (state.detail !== dt) return;
+		if (!res || res.ok === false)
+			throw new Error((res && res.error) || '保存失败');
+		dt.net.ipBinding = res.binding || { bound: false, source: 'none', ip: '', name: '' };
+		dt.net.ipLoaded = true;
+		dt.net.ipError = '';
+		setDetailNotice(dt, res.message || '已取消静态 IP 绑定，设备将恢复动态获取');
+	}).catch(function (err) {
+		if (state.detail !== dt) return;
+		dt.error = '保存失败：' + rpcErrorMessage(err);
+	}).then(function () {
+		if (state.detail !== dt) return;
+		dt.net.ipBusy = false;
+		renderClientDetail(true);
+	});
+}
+
+function saveStaticIpEdit() {
+	var dt = state.detail, sub = dt && dt.sub;
+	if (!dt || !sub || sub.type !== 'ip' || sub.busy) return;
+	var ip = String(sub.draft.ip || '').trim();
+	if (!validIpv4Text(ip)) {
+		sub.error = '请输入有效的 IPv4 地址';
+		renderNetEdit(true);
+		focusNetEdit();
+		return;
+	}
+	sub.draft.ip = ip;
+	sub.busy = true;
+	sub.error = '';
+	renderNetEdit(true);
+	callStaticIpSave(dt.mac, 'save', ip, '').then(function (res) {
+		if (state.detail !== dt) return;
+		if (!res || res.ok === false)
+			throw new Error((res && res.error) || '保存失败');
+		dt.net.ipBinding = res.binding || { bound: true, source: 'dhcp', ip: ip };
+		dt.net.ipLoaded = true;
+		dt.net.ipError = '';
+		sub.busy = false;
+		hideNetEditOverlay();
+		var msg = res.message === '静态 IP 未变化'
+			? '静态 IP 未变化'
+			: '静态 IP 已保存，设备下次续租或重连后生效';
+		setDetailNotice(dt, msg);
+		renderClientDetail(true);
+	}).catch(function (err) {
+		if (state.detail !== dt || !dt.sub) return;
+		dt.sub.busy = false;
+		dt.sub.error = rpcErrorMessage(err);
+		renderNetEdit(true);
+	});
+}
+
+function saveLimitEdit() {
+	var dt = state.detail, sub = dt && dt.sub;
+	if (!dt || !sub || sub.type !== 'limit' || sub.busy) return;
+	var downS = String(sub.draft.download == null ? '' : sub.draft.download).trim();
+	var upS = String(sub.draft.upload == null ? '' : sub.draft.upload).trim();
+	var down = Number(downS), up = Number(upS);
+	if (downS === '' || upS === '' || !isFinite(down) || !isFinite(up) ||
+	    down < 0 || up < 0 || down > 1000 || up > 1000) {
+		sub.error = '请输入 0～1000 MiB/s 的数值';
+		renderNetEdit(true);
+		focusNetEdit();
+		return;
+	}
+	var downBytes = Math.round(down * 1048576);
+	var upBytes = Math.round(up * 1048576);
+	if ((downBytes > 0 && downBytes < 5506) || (upBytes > 0 && upBytes < 5506)) {
+		sub.error = '非零限速最小约 0.01 MiB/s';
+		renderNetEdit(true);
+		focusNetEdit();
+		return;
+	}
+	sub.busy = true;
+	sub.error = '';
+	renderNetEdit(true);
+	var mac = sub.limitMac || limitMacForClient(dt.client, state.d || {});
+	var prev = (dt.net.limits || {})[mac] || {};
+	var connections = Number(prev.connections) || 0;
+	callSetClientLimit(mac, upBytes, downBytes, connections).then(function (res) {
+		if (state.detail !== dt) return;
+		if (!res || res.ok !== true)
+			throw new Error((res && res.error) || '保存失败');
+		var policy = res.policy || { mac: mac, upload_bytes_per_sec: upBytes, download_bytes_per_sec: downBytes, connections: connections };
+		var activeRate = (Number(policy.upload_bytes_per_sec) || 0) > 0 || (Number(policy.download_bytes_per_sec) || 0) > 0;
+		var anyLimit = activeRate || (Number(policy.connections) || 0) > 0;
+		dt.net.limits = dt.net.limits || {};
+		if (anyLimit) dt.net.limits[mac] = policy;
+		else delete dt.net.limits[mac];
+		dt.net.limitsLoaded = true;
+		dt.net.limitsError = '';
+		sub.busy = false;
+		hideNetEditOverlay();
+		var msg = activeRate
+			? (policy.applied === false ? '限速设置已保存，但尚未下发到 NPU，请稍后重试。' : '客户端限速已保存')
+			: '已取消客户端限速';
+		setDetailNotice(dt, msg);
+		renderClientDetail(true);
+	}).catch(function (err) {
+		if (state.detail !== dt || !dt.sub) return;
+		dt.sub.busy = false;
+		dt.sub.error = rpcErrorMessage(err);
+		renderNetEdit(true);
+	});
+}
+
+function saveNetEdit() {
+	var dt = state.detail;
+	if (!dt || !dt.sub || dt.sub.busy) return;
+	if (dt.sub.type === 'ip') saveStaticIpEdit();
+	else if (dt.sub.type === 'limit') saveLimitEdit();
+}
+
 /* ---------- client detail modal / mobile sheet ---------- */
 
 var DEVICE_NAME_MAX = 24;
@@ -2188,6 +2979,7 @@ function clientDetailInnerHtml() {
 		? clientDetailEditNote(draft)
 		: '备注名只保存在 Lusion 主题的客户端列表与详情中，不会修改路由器的 DHCP 主机名。';
 
+	var networkHtml = (!editing && mac) ? detailNetworkHtml(dt, d) : '';
 	var msg = '';
 	if (dt.error)
 		msg = '<div class="ls-cd-msg is-error" role="alert">' + ICON.close + '<span>' + esc(dt.error) + '</span></div>';
@@ -2229,6 +3021,7 @@ function clientDetailInnerHtml() {
 			'<div class="ls-cd-stat"><span class="arrow down">' + ICON.down + '</span><span class="txt"><span>累计下载</span><strong>' + esc(totalDown) + '</strong></span></div>' +
 			'<div class="ls-cd-stat"><span class="arrow up">' + ICON.up + '</span><span class="txt"><span>累计上传</span><strong>' + esc(totalUp) + '</strong></span></div>' +
 		'</div>' +
+		networkHtml +
 		msg +
 		'<div class="ls-cd-note">' + infoIco + '<span id="ls-cd-note-text">' + esc(noteTxt) + '</span></div>' +
 		'<div class="ls-cd-foot">' +
@@ -2361,6 +3154,12 @@ function saveClientDetailAlias() {
 
 function closeClientDetail() {
 	var overlay = document.getElementById('ls-client-detail');
+	var editOverlay = document.getElementById('ls-net-edit');
+	if (editOverlay) {
+		editOverlay.classList.remove('is-open');
+		editOverlay.hidden = true;
+	}
+	if (detailNoticeTimer) { clearTimeout(detailNoticeTimer); detailNoticeTimer = null; }
 	document.body.classList.remove('ls-cd-open');
 	if (overlay) overlay.classList.remove('is-open');
 	state.detail = null;
@@ -2383,13 +3182,19 @@ function openClientDetail(key) {
 		draft: '',
 		busy: false,
 		error: '',
-		notice: ''
+		notice: '',
+		sub: null,
+		net: {
+			ipLoaded: false, ipLoading: false, ipBinding: null, lanIp: '', ipError: '', ipBusy: false,
+			limitsLoaded: false, limitsLoading: false, limits: {}, limitsError: ''
+		}
 	};
 	overlay.hidden = false;
 	renderClientDetail(true);
 	void overlay.offsetWidth;
 	overlay.classList.add('is-open');
 	document.body.classList.add('ls-cd-open');
+	loadDetailNetwork(state.detail);
 }
 
 function syncClientDetail(d) {
@@ -2400,7 +3205,7 @@ function syncClientDetail(d) {
 		state.detail.client = found;
 		state.detail.mac = String(found.macaddr || '').toUpperCase();
 	}
-	if (!state.detail.editing && !state.detail.busy)
+	if (!state.detail.editing && !state.detail.busy && !(state.detail.net && state.detail.net.ipBusy))
 		renderClientDetail();
 }
 
@@ -2425,6 +3230,9 @@ function ensureClientDetailOverlay() {
 		else if (act === 'cancel') cancelDetailEdit();
 		else if (act === 'clear' || act === 'restore') setDetailDraft('');
 		else if (act === 'save') saveClientDetailAlias();
+		else if (act === 'ip-bind') openNetSub('ip');
+		else if (act === 'ip-unbind') unbindStaticIp();
+		else if (act === 'limit-set') openNetSub('limit');
 		else if (act === 'copy') {
 			var text = btn.getAttribute('data-cd-copy') || '';
 			if (!text) return;
@@ -2462,7 +3270,12 @@ function ensureClientDetailOverlay() {
 
 	document.addEventListener('keydown', function (ev) {
 		if (ev.key !== 'Escape' || !state.detail) return;
-		if (state.detail.editing && !state.detail.busy) {
+		if (state.detail.sub) {
+			if (!state.detail.sub.busy) {
+				ev.preventDefault();
+				closeNetSub();
+			}
+		} else if (state.detail.editing && !state.detail.busy) {
 			ev.preventDefault();
 			cancelDetailEdit();
 		} else if (!state.detail.busy) {
@@ -3980,6 +4793,11 @@ return view.extend({
 				if (!natBtn.disabled) forceRefreshNat();
 				return;
 			}
+			var npuBtn = ev.target.closest ? ev.target.closest('[data-npu-open]') : null;
+			if (npuBtn) {
+				openNpuModal();
+				return;
+			}
 			var crow = ev.target.closest ? ev.target.closest('.ls-crow[data-client-key]') : null;
 			if (crow && !ev.target.closest('.ls-copy')) {
 				openClientDetail(crow.getAttribute('data-client-key'));
@@ -4046,6 +4864,7 @@ return view.extend({
 			}
 			if ((el = $('ls-traffic-body'))) setHtmlCached(el, renderChart(trafficSamples(state.range), state.range));
 			if ((el = $('ls-resources-body'))) setHtmlCached(el, resourcesBody(next));
+			updateNpuModal(next);
 			if ((el = $('ls-clients-body'))) {
 				var cst = el.scrollTop;
 				if (setHtmlCached(el, clientsBody(next))) {

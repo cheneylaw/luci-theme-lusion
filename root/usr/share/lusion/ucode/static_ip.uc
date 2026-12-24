@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import { cursor } from 'uci';
 import {
-	norm_mac, valid_ipv4, read_text, run_cmd
+	norm_mac, valid_ipv4, ip2int, ip_in_net, read_text, run_cmd
 } from '/usr/share/lusion/ucode/util.uc';
 
 const DHCP_PATH = '/etc/config/dhcp';
@@ -77,16 +77,107 @@ function check_conflict(cfg, ip, mac) {
 	return conflict;
 }
 
+function mask_to_prefix(mask) {
+	if (!valid_ipv4(mask))
+		return null;
+	let n = ip2int(mask), count = 0;
+	for (let i = 0; i < 32; i++)
+		if ((n >> i) & 1)
+			count++;
+	return count;
+}
+
 function lan_info(cfg) {
-	let addr = cfg.get('network', 'lan', 'ipaddr');
-	if (type(addr) == 'array' && length(addr))
-		addr = addr[0];
-	if (type(addr) == 'string') {
-		addr = split(trim(addr), '/')[0];
-		if (valid_ipv4(addr))
-			return addr;
+	let raw = cfg.get('network', 'lan', 'ipaddr');
+	if (type(raw) == 'array' && length(raw))
+		raw = raw[0];
+	let addr = '', prefix = 24;
+	if (type(raw) == 'string') {
+		let parts = split(trim(raw), '/');
+		addr = parts[0];
+		if (length(parts) > 1 && match(parts[1], /^[0-9]+$/))
+			prefix = +parts[1];
+	}
+	let maskVal = cfg.get('network', 'lan', 'netmask');
+	if (type(maskVal) == 'array' && length(maskVal))
+		maskVal = maskVal[0];
+	if (type(maskVal) == 'string' && valid_ipv4(trim(maskVal))) {
+		let mp = mask_to_prefix(trim(maskVal));
+		if (mp != null)
+			prefix = mp;
+	}
+	if (prefix < 0 || prefix > 32)
+		prefix = 24;
+	if (!valid_ipv4(addr))
+		return null;
+	return { ip: addr, prefix: prefix };
+}
+
+function lan_ip(cfg) {
+	let info = lan_info(cfg);
+	return info ? info.ip : null;
+}
+
+function active_lease_conflict(ip, mac) {
+	let text = read_text('/tmp/dhcp.leases');
+	for (let line in split(text, '\n')) {
+		let f = split(trim(line), /\s+/);
+		if (length(f) < 4)
+			continue;
+		let expiry = +f[0], leaseMac = lc(f[1]), leaseIp = f[2], host = f[3];
+		if (!valid_ipv4(leaseIp) || leaseIp != ip)
+			continue;
+		if (expiry != 0 && expiry <= time())
+			continue;
+		if (leaseMac == mac)
+			continue;
+		let who = host != '*' && length(host) ? host : uc(leaseMac);
+		return sprintf('IP %s 正被设备「%s」使用（MAC %s），请更换其他地址', ip, who, uc(leaseMac));
 	}
 	return null;
+}
+
+function arp_conflict(ip, mac) {
+	let lines = split(read_text('/proc/net/arp'), '\n');
+	for (let i = 1; i < length(lines); i++) {
+		let f = split(trim(lines[i]), /\s+/);
+		if (length(f) < 4 || f[0] != ip || f[2] == '0x0')
+			continue;
+		let amac = lc(f[3]);
+		if (amac == mac || !norm_mac(amac))
+			continue;
+		return sprintf('IP %s 已被其他在线设备占用（MAC %s）', ip, uc(amac));
+	}
+	return null;
+}
+
+function check_ip(cfg, ip, mac) {
+	let info = lan_info(cfg);
+	if (info) {
+		if (!ip_in_net(ip, info.ip, info.prefix))
+			return sprintf('IP 不在 LAN 网段内（%s/%d）', info.ip, info.prefix);
+		let ipn = ip2int(ip);
+		let mask = info.prefix == 0 ? 0 : ((0xffffffff << (32 - info.prefix)) & 0xffffffff);
+		let hostmask = info.prefix == 0 ? 0xffffffff : ((1 << (32 - info.prefix)) - 1);
+		let network = ipn & mask;
+		let broadcast = network | hostmask;
+		if (ipn == network)
+			return '不能使用网络地址，请填写网段内的主机地址';
+		if (ipn == broadcast)
+			return '不能使用广播地址，请填写网段内的主机地址';
+		if (ip == info.ip)
+			return '不能使用路由器 LAN 地址，请更换其他地址';
+		let gw = trim_spaces(cfg.get('network', 'lan', 'gateway'));
+		if (valid_ipv4(gw) && gw == ip)
+			return '不能使用 LAN 网关地址，请更换其他地址';
+	}
+	let conflict = check_conflict(cfg, ip, mac);
+	if (conflict)
+		return conflict;
+	conflict = active_lease_conflict(ip, mac);
+	if (conflict)
+		return conflict;
+	return arp_conflict(ip, mac);
 }
 
 function binding_of(cfg, mac) {
@@ -110,7 +201,7 @@ function result(cfg, mac, extra) {
 		ok: true,
 		mode: 'dhcp',
 		dg_enabled: false,
-		lan_ip: lan_info(cfg),
+		lan_ip: lan_ip(cfg),
 		presets: [ { id: 'inherit', label: '默认网关', address: '' } ],
 		gateways: [ { id: 'inherit', label: '默认网关', address: '' } ],
 		dns_presets: [ { id: 'inherit', label: '默认 DNS', address: '' } ],
@@ -171,18 +262,18 @@ function save(req) {
 
 	let ip = trim_spaces(req.ip);
 	if (!valid_ipv4(ip))
-		return { ok: false, error: '请输入有效的 IPv4 地址（例如 192.168.2.100）' };
+		return { ok: false, error: '请输入有效的 IPv4 地址（例如 192.168.123.100）' };
 	let name = trim_spaces(req.name);
 	if (!valid_hostname(name))
 		return { ok: false, error: '主机名仅支持英文字母、数字和短横线（-），可留空' };
 
-	let conflict = check_conflict(cfg, ip, mac);
+	let conflict = check_ip(cfg, ip, mac);
 	if (conflict)
 		return { ok: false, error: conflict };
 
 	let host = find_host(cfg, mac);
 	if (host && host.multi_mac) {
-		if (host.ip != ip || (exists(req, 'name') && req.name != null && host.name != name))
+		if (host.ip != ip || (length(name) && host.name != name))
 			return { ok: false, error: '该 MAC 属于多 MAC 静态租约，请前往「DHCP/DNS」页面单独调整' };
 		return result(cfg, mac, { message: '静态 IP 未变化' });
 	}
@@ -194,11 +285,8 @@ function save(req) {
 			cfg.set('dhcp', host.sid, 'ip', ip);
 			changed = true;
 		}
-		if (exists(req, 'name') && req.name != null && host.name != name) {
-			if (length(name))
-				cfg.set('dhcp', host.sid, 'name', name);
-			else
-				cfg.delete('dhcp', host.sid, 'name');
+		if (length(name) && host.name != name) {
+			cfg.set('dhcp', host.sid, 'name', name);
 			changed = true;
 		}
 	} else {

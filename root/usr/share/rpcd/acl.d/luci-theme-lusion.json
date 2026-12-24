@@ -1,6 +1,6 @@
 {
 	"luci-theme-lusion": {
-		"description": "Lusion theme: dashboard data, connection list/flow-graph, static DHCP lease, device metadata, Wake-on-LAN and interface language switch",
+		"description": "Lusion theme: dashboard data, connection list/flow-graph, static DHCP lease, client rate limits, device metadata, Wake-on-LAN and interface language switch",
 		"read": {
 			"ubus": {
 				"system": [
@@ -41,6 +41,10 @@
 					"static_ip_get",
 					"device_meta_get",
 					"device_get"
+				],
+				"luci.client-limits": [
+					"settings",
+					"list"
 				]
 			},
 			"file": {
@@ -187,6 +191,9 @@
 				],
 				"luci.wolultra": [
 					"wake"
+				],
+				"luci.client-limits": [
+					"set"
 				]
 			},
 			"uci": [
