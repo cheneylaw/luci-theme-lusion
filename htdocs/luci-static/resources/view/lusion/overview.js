@@ -358,8 +358,8 @@ function localizeUiString(raw, isAttr) {
 	return loc === body ? out : m[1] + loc + m[3];
 }
 
-var UI_EN_ROOTS = '#ls-dash, #ls-port-tip, #ls-client-detail, #ls-npu-modal, #ls-net-edit';
-var UI_EN_TREE_SELECTOR = '#ls-dash, #ls-dash *, #ls-port-tip, #ls-port-tip *, #ls-client-detail, #ls-client-detail *, #ls-npu-modal, #ls-npu-modal *, #ls-net-edit, #ls-net-edit *';
+var UI_EN_ROOTS = '#ls-dash, #ls-port-tip, #ls-client-detail, #ls-net-edit';
+var UI_EN_TREE_SELECTOR = '#ls-dash, #ls-dash *, #ls-port-tip, #ls-port-tip *, #ls-client-detail, #ls-client-detail *, #ls-net-edit, #ls-net-edit *';
 var UI_EN_SKIP = '.ls-crow-name, .ls-cd-title, .ls-wifi-ssid, .ls-path-router .ls-path-title, .ls-path-child .ls-path-title';
 var overviewI18nObserver = null;
 
@@ -1110,7 +1110,6 @@ var state = {
 	nat: null,
 	natBusy: false,
 	natTimer: null,
-	npuOpen: false,
 	clientPorts: {},
 	wiredHosts: [],
 	clientTraffic: {},
@@ -1508,42 +1507,45 @@ function cpuCoreRowsHtml(cores) {
 	}).join('') + '</div>';
 }
 
-function resourcesBody(d) {
-	var cpu = d.cpu != null ? d.cpu : null;
-	var cpuPct = cpu != null ? Math.max(0, Math.min(100, cpu)) : null;
-	var cpuTone = cpuPct == null ? 'down' : (cpuPct >= 80 ? 'danger' : (cpuPct >= 60 ? 'warn' : 'down'));
-	var segCount = 6;
-	var onSegs = cpuPct == null ? 0 : Math.max(cpuPct > 0 ? 1 : 0, Math.round(cpuPct / 100 * segCount));
-	var segs = '';
-	for (var i = 0; i < segCount; i++)
-		segs += '<span class="ls-hw-seg' + (i < onSegs ? ' is-on tone-' + cpuTone : '') + '"></span>';
-	var freqTxt = cpuFreqLabel(d);
-	var cpuName = d.socModel || d.cpuModel || '--';
-	var cpuSpec = (d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + freqTxt;
-	var arch = cpuArchInfo(d.board, d.cpuinfo);
-	var archHtml = arch.label
-		? '<span class="ls-hw-arch" title="' + esc(arch.title) + '">' + esc(arch.label) + '</span>'
-		: '';
+function npuInlineHtml(d) {
+	if (d.cpuX86 || !d.flowtable || d.flowtable.hw == null) return '';
+	var m = npuMetrics(d);
+	var hwTxt = m.hw == null ? '--' : String(m.hw);
+	var flowTxt = m.flow == null ? '--' : String(m.flow);
+	return '<div class="ls-hw-npu-grid">' +
+		'<div class="ls-hw-npu-tile">' +
+			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg>NPU 硬件加速</span>' +
+			'<span class="ls-hw-npu-v' + (m.on ? ' is-on' : '') + '">' + (m.on ? '开' : '关') + '</span>' +
+			'<span class="ls-hw-npu-s">' + (m.on ? '硬件转发已生效' : '当前未启用') + '</span>' +
+		'</div>' +
+		'<div class="ls-hw-npu-tile">' +
+			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 11 12 15.5 16.5 11"/><path d="M4 19h16"/></svg>卸载</span>' +
+			'<span class="ls-hw-npu-v">' + esc(hwTxt) + (m.hw == null ? '' : '<small>条</small>') + '</span>' +
+			'<span class="ls-hw-npu-s">硬件卸载流</span>' +
+		'</div>' +
+		'<div class="ls-hw-npu-tile">' +
+			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="7" r="2.2"/><circle cx="18.5" cy="7" r="2.2"/><circle cx="12" cy="17.5" r="2.2"/><path d="M7.7 7h8.6M6.8 9l4 6.7M17.2 9l-4 6.7"/></svg>FLOW</span>' +
+			'<span class="ls-hw-npu-v">' + esc(flowTxt) + (m.flow == null ? '' : '<small>条</small>') + '</span>' +
+			'<span class="ls-hw-npu-s">流表连接总数</span>' +
+		'</div>' +
+	'</div>';
+}
 
-	var npuHtml = '';
-	if (!d.cpuX86 && d.flowtable && d.flowtable.hw != null) {
-		var hwCount = Math.max(0, Number(d.flowtable.hw) || 0);
-		var npuOn = hwCount > 0;
-		var npuStateTxt = npuOn ? '开' : '关';
-		npuHtml = '<button type="button" class="ls-hw-npu-pill ' + (npuOn ? 'is-active' : 'is-off') + '" data-npu-open title="NPU 卸载：' + npuStateTxt + ' · 点击查看详情" aria-label="NPU 卸载' + npuStateTxt + '，点击查看详情" aria-haspopup="dialog">' +
-			'<i></i><span class="ls-hw-npu-key">NPU</span></button>';
-	}
-	var cpuHead = '<div class="ls-hw-cpu-head' + (npuHtml ? ' has-npu' : '') + '">' +
-		'<span class="ls-hw-label">CPU</span>' +
-		'<span class="ls-hw-cpu-spec">' +
-			archHtml +
-			'<strong class="ls-hw-cpu-model" title="' + esc(cpuName) + '">' + esc(cpuName) + '</strong>' +
-			'<span class="ls-hw-cpu-meta">' + esc(cpuSpec) + '</span>' +
-		'</span>' +
-		'<span class="ls-hw-cpu-right">' +
-			'<span class="ls-hw-cpu-total" title="CPU 总占用" aria-label="CPU 总占用"><strong>' + (cpuPct != null ? cpuPct.toFixed(0) + '%' : '--') + '</strong></span>' +
-			npuHtml +
-		'</span>' +
+function resourcesBody(d) {
+	var cs = npuCpuStats(d);
+	var segs = '';
+	for (var i = 0; i < 6; i++)
+		segs += '<span class="ls-hw-cpu-seg' + (i < cs.onSegs ? ' is-on' : '') + '"></span>';
+	var cpuBlock = '<div class="ls-hw-cpu-card">' +
+		'<div class="ls-hw-cpu-card-top">' +
+			'<span class="ls-hw-cpu-card-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU 占用率</span>' +
+			'<strong class="ls-hw-cpu-card-v">' + esc(cs.pctTxt) + '</strong>' +
+		'</div>' +
+		'<div class="ls-hw-cpu-segs">' + segs + '</div>' +
+		'<div class="ls-hw-cpu-foot">' +
+			'<span class="ls-hw-cpu-foot-l"><b>' + esc(cs.name) + '</b> · ' + esc(cs.spec) + '</span>' +
+			(cs.coreTxt ? '<span class="ls-hw-cpu-foot-r">' + esc(cs.coreTxt) + '</span>' : '') +
+		'</div>' +
 	'</div>';
 
 	var mem = d.mem;
@@ -1581,43 +1583,28 @@ function resourcesBody(d) {
 	if (!tempGauges) tempGauges = '<span class="ls-hw-temp-empty">此设备未提供温度</span>';
 	var tempCls = 'ls-hw-temp-grid' + ((temp != null && hasWifiTemp) ? '' : ' is-single');
 
-	var coresUsage = Array.isArray(d.cpuCoresUsage) ? d.cpuCoresUsage : null;
-	var isCpuCores = !d.cpuX86 && coresUsage && coresUsage.length >= 2;
-	var cpuWrapCls = 'ls-hw';
-	var cpuRow;
-	if (isCpuCores) {
-		cpuWrapCls += ' is-cpu-cores' + (coresUsage.length === 2 ? ' is-2core' : (coresUsage.length >= 4 ? ' is-4core' : ''));
-		cpuRow = '<div class="ls-hw-row ls-hw-cpu">' +
-			cpuHead +
-			cpuCoreRowsHtml(coresUsage) +
-		'</div>';
-	} else {
-		cpuRow = '<div class="ls-hw-row ls-hw-cpu ls-hw-cpu-single">' +
-			cpuHead +
-			'<div class="ls-hw-single-bar">' + segs + '</div>' +
-		'</div>';
-	}
-
-	var html = '<div class="' + cpuWrapCls + '">' +
-		cpuRow +
-		'<div class="ls-hw-row ls-hw-metric">' +
-			'<span class="ls-hw-label">内存</span>' +
-			'<strong class="ls-hw-pct">' + (memPct != null ? memPct.toFixed(0) + '%' : '--') + '</strong>' +
-			'<div class="ls-hw-track"><div class="ls-hw-fill tone-' + memTone + '" style="width:' + memBarW.toFixed(1) + '%"></div></div>' +
-			'<span class="ls-hw-right" title="' + esc(memText) + '">' + esc(memText) + '</span>' +
+	return '<div class="ls-hw">' +
+		cpuBlock +
+		npuInlineHtml(d) +
+		'<div class="ls-hw-metrics">' +
+			'<div class="ls-hw-row ls-hw-metric">' +
+				'<span class="ls-hw-label">内存</span>' +
+				'<strong class="ls-hw-pct">' + (memPct != null ? memPct.toFixed(0) + '%' : '--') + '</strong>' +
+				'<div class="ls-hw-track"><div class="ls-hw-fill tone-' + memTone + '" style="width:' + memBarW.toFixed(1) + '%"></div></div>' +
+				'<span class="ls-hw-right" title="' + esc(memText) + '">' + esc(memText) + '</span>' +
+			'</div>' +
+			'<div class="ls-hw-row ls-hw-metric">' +
+				'<span class="ls-hw-label">存储</span>' +
+				'<strong class="ls-hw-pct">' + (stPct != null ? stPct.toFixed(0) + '%' : '--') + '</strong>' +
+				'<div class="ls-hw-track"><div class="ls-hw-fill tone-' + stTone + '" style="width:' + stBarW.toFixed(1) + '%"></div></div>' +
+				'<span class="ls-hw-right' + (stLow ? ' is-warn' : '') + '" title="' + esc(stText) + '">' + esc(stText) + (stLow ? ' (空间不足)' : '') + '</span>' +
+			'</div>' +
+			'<div class="ls-hw-row ls-hw-temp-row">' +
+				'<span class="ls-hw-label">温度</span>' +
+				'<div class="' + tempCls + '">' + tempGauges + '</div>' +
+			'</div>' +
 		'</div>' +
-		'<div class="ls-hw-row ls-hw-metric">' +
-			'<span class="ls-hw-label">存储</span>' +
-			'<strong class="ls-hw-pct">' + (stPct != null ? stPct.toFixed(0) + '%' : '--') + '</strong>' +
-			'<div class="ls-hw-track"><div class="ls-hw-fill tone-' + stTone + '" style="width:' + stBarW.toFixed(1) + '%"></div></div>' +
-			'<span class="ls-hw-right' + (stLow ? ' is-warn' : '') + '" title="' + esc(stText) + '">' + esc(stText) + (stLow ? ' (空间不足)' : '') + '</span>' +
-		'</div>' +
-		'<div class="ls-hw-row ls-hw-temp-row">' +
-			'<span class="ls-hw-label">温度</span>' +
-			'<div class="' + tempCls + '">' + tempGauges + '</div>' +
-		'</div>' +
-		'</div>';
-	return html;
+	'</div>';
 }
 
 /* ---------- NPU hardware acceleration modal ---------- */
@@ -1644,143 +1631,6 @@ function npuCpuStats(d) {
 		spec: (d && d.cpuCores != null ? d.cpuCores : '--') + ' 核 · ' + cpuFreqLabel(d),
 		coreTxt: coreTxt
 	};
-}
-
-function npuModalInnerHtml(d) {
-	var m = npuMetrics(d);
-	var cs = npuCpuStats(d);
-	var hwTxt = m.hw == null ? '--' : String(m.hw);
-	var flowTxt = m.flow == null ? '--' : String(m.flow);
-	var seps = '';
-	for (var i = 0; i < 6; i++)
-		seps += '<span class="npu-cpu-seg' + (i < cs.onSegs ? ' is-on' : '') + '"></span>';
-	var npuIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2.2"/><path d="M9.5 3.2v3.8M12 3.2v3.8M14.5 3.2v3.8M9.5 17v3.8M12 17v3.8M14.5 17v3.8M3.2 9.5H7M3.2 12H7M3.2 14.5H7M18 9.5h3.8M18 12h3.8M18 14.5h3.8"/></svg>';
-	return '<div class="ls-cd-grab" aria-hidden="true"></div>' +
-		'<div class="ls-cd-head">' +
-			'<span class="ls-cd-icon npu-ico">' + npuIco + '</span>' +
-			'<div class="ls-cd-head-text">' +
-				'<div class="ls-cd-title-row">' +
-					'<h3 class="ls-cd-title" id="ls-npu-title">NPU 硬件加速</h3>' +
-					'<span class="ls-cd-status' + (m.on ? ' npu-on' : ' is-off') + '" id="npu-status-pill"><i></i>' + (m.on ? '已开启' : '未开启') + '</span>' +
-				'</div>' +
-				'<div class="ls-cd-sub">' + esc(cs.name) + ' · 硬件转发引擎</div>' +
-			'</div>' +
-			'<button type="button" class="ls-cd-close" data-npu-close aria-label="关闭">' + ICON.close + '</button>' +
-		'</div>' +
-		'<div class="ls-cd-sec-label">实时指标</div>' +
-		'<div class="npu-stats">' +
-			'<div class="npu-stat">' +
-				'<span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg>NPU 硬件加速</span>' +
-				'<span class="v' + (m.on ? ' is-on' : '') + '" id="npu-hw-val">' + (m.on ? '开' : '关') + '</span>' +
-				'<span class="s" id="npu-hw-sub">' + (m.on ? '硬件转发已生效' : '当前未启用') + '</span>' +
-			'</div>' +
-			'<div class="npu-stat">' +
-				'<span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 11 12 15.5 16.5 11"/><path d="M4 19h16"/></svg>卸载</span>' +
-				'<span class="v" id="npu-offload-val">' + esc(hwTxt) + (m.hw == null ? '' : '<small>条</small>') + '</span>' +
-				'<span class="s">硬件卸载流</span>' +
-			'</div>' +
-			'<div class="npu-stat">' +
-				'<span class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="7" r="2.2"/><circle cx="18.5" cy="7" r="2.2"/><circle cx="12" cy="17.5" r="2.2"/><path d="M7.7 7h8.6M6.8 9l4 6.7M17.2 9l-4 6.7"/></svg>FLOW</span>' +
-				'<span class="v" id="npu-flow-val">' + esc(flowTxt) + (m.flow == null ? '' : '<small>条</small>') + '</span>' +
-				'<span class="s">流表连接总数</span>' +
-			'</div>' +
-		'</div>' +
-		'<div class="npu-cpu">' +
-			'<div class="npu-cpu-top">' +
-				'<span class="npu-cpu-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU 占用率</span>' +
-				'<strong class="npu-cpu-v" id="npu-cpu-v">' + esc(cs.pctTxt) + '</strong>' +
-			'</div>' +
-			'<div class="npu-cpu-segs" id="npu-cpu-segs">' + seps + '</div>' +
-			'<div class="npu-cpu-foot"><span id="npu-cpu-foot-left"><b>' + esc(cs.name) + '</b> · ' + esc(cs.spec) + '</span><span id="npu-cpu-foot-right">' + esc(cs.coreTxt || '--') + '</span></div>' +
-		'</div>' +
-		'<div class="ls-cd-note">' +
-			'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8h.01"/></svg>' +
-			'<span><span class="npu-live">实时更新</span> · 每 3 秒刷新；卸载数为流表硬件卸载条数，FLOW 为流表连接总数。</span>' +
-		'</div>';
-}
-
-function ensureNpuOverlay() {
-	var overlay = document.getElementById('ls-npu-modal');
-	if (overlay) return overlay;
-	overlay = document.createElement('div');
-	overlay.id = 'ls-npu-modal';
-	overlay.className = 'ls-cd-overlay ls-npu-overlay';
-	overlay.hidden = true;
-	overlay.innerHTML = '<div class="ls-cd-panel ls-npu-panel" role="dialog" aria-modal="true" aria-labelledby="ls-npu-title"></div>';
-	document.body.appendChild(overlay);
-	overlay.addEventListener('click', function (ev) {
-		if (ev.target === overlay) { closeNpuModal(); return; }
-		var btn = ev.target.closest ? ev.target.closest('[data-npu-close]') : null;
-		if (btn) closeNpuModal();
-	});
-	document.addEventListener('keydown', function (ev) {
-		if (ev.key !== 'Escape' || !state.npuOpen) return;
-		if (state.detail) return;
-		ev.preventDefault();
-		closeNpuModal();
-	});
-	return overlay;
-}
-
-function openNpuModal() {
-	var d = state.d;
-	if (!d || !d.flowtable || d.flowtable.hw == null) return;
-	var overlay = ensureNpuOverlay();
-	var panel = overlay.querySelector('.ls-cd-panel');
-	if (!panel) return;
-	state.npuOpen = true;
-	panel.innerHTML = npuModalInnerHtml(d);
-	overlay.hidden = false;
-	void overlay.offsetWidth;
-	overlay.classList.add('is-open');
-	document.body.classList.add('ls-npu-open');
-}
-
-function closeNpuModal() {
-	var overlay = document.getElementById('ls-npu-modal');
-	state.npuOpen = false;
-	document.body.classList.remove('ls-npu-open');
-	if (overlay) overlay.classList.remove('is-open');
-	setTimeout(function () {
-		if (!state.npuOpen && overlay) overlay.hidden = true;
-	}, 230);
-}
-
-function updateNpuModal(d) {
-	if (!state.npuOpen) return;
-	var overlay = document.getElementById('ls-npu-modal');
-	if (!overlay || overlay.hidden) return;
-	var $ = function (id) { return overlay.querySelector('#' + id); };
-	var m = npuMetrics(d);
-	var cs = npuCpuStats(d);
-	var pill = $('npu-status-pill');
-	if (pill) {
-		pill.className = 'ls-cd-status' + (m.on ? ' npu-on' : ' is-off');
-		pill.innerHTML = '<i></i>' + (m.on ? '已开启' : '未开启');
-	}
-	var hwVal = $('npu-hw-val');
-	if (hwVal) {
-		hwVal.className = 'v' + (m.on ? ' is-on' : '');
-		hwVal.textContent = m.on ? '开' : '关';
-	}
-	var hwSub = $('npu-hw-sub');
-	if (hwSub) hwSub.textContent = m.on ? '硬件转发已生效' : '当前未启用';
-	var offVal = $('npu-offload-val');
-	if (offVal) offVal.innerHTML = esc(m.hw == null ? '--' : String(m.hw)) + (m.hw == null ? '' : '<small>条</small>');
-	var flowVal = $('npu-flow-val');
-	if (flowVal) flowVal.innerHTML = esc(m.flow == null ? '--' : String(m.flow)) + (m.flow == null ? '' : '<small>条</small>');
-	var cpuVal = $('npu-cpu-v');
-	if (cpuVal) cpuVal.textContent = cs.pctTxt;
-	var segs = $('npu-cpu-segs');
-	if (segs) {
-		var kids = segs.children;
-		for (var i = 0; i < kids.length; i++)
-			kids[i].className = 'npu-cpu-seg' + (i < cs.onSegs ? ' is-on' : '');
-	}
-	var footL = $('npu-cpu-foot-left');
-	if (footL) footL.innerHTML = '<b>' + esc(cs.name) + '</b> · ' + esc(cs.spec);
-	var footR = $('npu-cpu-foot-right');
-	if (footR) footR.textContent = cs.coreTxt || '--';
 }
 
 /* ---------- online host device icons (firmware OUI database + type hints) ---------- */
@@ -4794,11 +4644,6 @@ return view.extend({
 				if (!natBtn.disabled) forceRefreshNat();
 				return;
 			}
-			var npuBtn = ev.target.closest ? ev.target.closest('[data-npu-open]') : null;
-			if (npuBtn) {
-				openNpuModal();
-				return;
-			}
 			var crow = ev.target.closest ? ev.target.closest('.ls-crow[data-client-key]') : null;
 			if (crow && !ev.target.closest('.ls-copy')) {
 				openClientDetail(crow.getAttribute('data-client-key'));
@@ -4865,7 +4710,6 @@ return view.extend({
 			}
 			if ((el = $('ls-traffic-body'))) setHtmlCached(el, renderChart(trafficSamples(state.range), state.range));
 			if ((el = $('ls-resources-body'))) setHtmlCached(el, resourcesBody(next));
-			updateNpuModal(next);
 			if ((el = $('ls-clients-body'))) {
 				var cst = el.scrollTop;
 				if (setHtmlCached(el, clientsBody(next))) {
