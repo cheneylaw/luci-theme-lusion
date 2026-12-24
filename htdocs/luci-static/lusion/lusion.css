@@ -923,6 +923,22 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 .ls-pill.off { background: var(--ls-chip-bg); color: var(--ls-text-2); }
 .ls-pill .ls-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
+/* Hero status chip: match the two-line metric items so it reads as a peer, not a slim tag */
+.ls-hero-meta > .ls-pill {
+	height: 32px;
+	padding: 0 12px;
+	gap: 6px;
+	border-radius: 11px;
+	border: 1px solid rgba(34, 197, 94, .2);
+	font-size: 12.5px;
+	font-weight: 700;
+	line-height: 1;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.ls-hero-meta > .ls-pill.err { border-color: rgba(239, 68, 68, .24); }
+.ls-hero-meta > .ls-pill .ls-dot { width: 7px; height: 7px; box-shadow: 0 0 0 3px rgba(34, 197, 94, .12); }
+.ls-hero-meta > .ls-pill.err .ls-dot { box-shadow: 0 0 0 3px rgba(239, 68, 68, .12); }
+
 /* KPI row */
 .ls-kpis {
 	display: grid;
