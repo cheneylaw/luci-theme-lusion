@@ -118,13 +118,13 @@ var UI_EN_MAP = {
 	'下载速度': 'Download speed',
 	'上传速度': 'Upload speed',
 	'0 = 不限速': '0 = unlimited',
-	'最大 1000 MiB/s': 'Up to 1000 MiB/s',
+	'最大 1250000 KB/s': 'Up to 1250000 KB/s',
 	'按线速计费': 'Metered at line rate',
 	'限速直接下发到 ZTE NPU；共用同一转发 MAC 的下级设备会共享这份限速额度。': 'Limits are programmed directly into the ZTE NPU; downstream devices sharing the same forwarding MAC share the quota.',
 	'保存限速': 'Save limit',
 	'请输入有效的 IPv4 地址': 'Enter a valid IPv4 address',
-	'请输入 0～1000 MiB/s 的数值': 'Enter a value from 0 to 1000 MiB/s',
-	'非零限速最小约 0.01 MiB/s': 'The smallest non-zero limit is about 0.01 MiB/s',
+	'请输入 0～1250000 KB/s 的数值': 'Enter a value from 0 to 1250000 KB/s',
+	'非零限速最小约 5.6 KB/s': 'The smallest non-zero limit is about 5.6 KB/s',
 	'静态 IP 已保存，设备下次续租或重连后生效': 'Static IP saved; it takes effect on the next lease renewal or reconnect',
 	'静态 IP 未变化': 'Static IP unchanged',
 	'已取消静态 IP 绑定，设备将恢复动态获取': 'Static IP binding removed; the device will use DHCP again',
@@ -504,6 +504,14 @@ function fmtRate(bps) {
 	if (bits >= 1e6) return { v: (bits / 1e6).toFixed(1), u: 'Mbps' };
 	if (bits >= 1e3) return { v: (bits / 1e3).toFixed(0), u: 'Kbps' };
 	return { v: bits.toFixed(0), u: 'bps' };
+}
+
+function fmtClientRate(bps) {
+	if (bps == null || isNaN(bps))
+		return { v: '--', u: '' };
+	var kbs = Math.max(0, Number(bps)) / 1000;
+	if (kbs === 0) return { v: '0', u: 'KB/s' };
+	return { v: kbs >= 100 ? kbs.toFixed(0) : kbs.toFixed(1), u: 'KB/s' };
 }
 
 function fmtBytes(n) {
@@ -2192,15 +2200,13 @@ function validIpv4Text(raw) {
 function limitRateText(bytes) {
 	var n = Number(bytes) || 0;
 	if (n <= 0) return '不限';
-	var mib = n / 1048576;
-	var val = Math.round(mib * 1000) / 1000;
-	return String(val);
+	return String(Math.round(n / 1000 * 10) / 10);
 }
 
 function rateInputValue(bytes) {
 	var n = Number(bytes) || 0;
 	if (!n) return '0';
-	return String(Math.round(n / 1048576 * 1000) / 1000);
+	return String(Math.round(n / 1000 * 10) / 10);
 }
 
 function limitPolicyActive(policy) {
@@ -2217,7 +2223,7 @@ function limitValueHtml(policy) {
 	var down = policy ? Number(policy.download_bytes_per_sec) || 0 : 0;
 	var up = policy ? Number(policy.upload_bytes_per_sec) || 0 : 0;
 	var html = '<span class="down">↓ ' + esc(limitRateText(down)) + '</span><small>·</small><span class="up">↑ ' + esc(limitRateText(up)) + '</span>';
-	if (down > 0 || up > 0) html += '<small class="unit">MiB/s</small>';
+	if (down > 0 || up > 0) html += '<small class="unit">KB/s</small>';
 	return html;
 }
 
@@ -2277,7 +2283,7 @@ function detailNetworkHtml(dt, d) {
 		limBtn = '<button type="button" class="ls-net-btn" disabled>设置</button>';
 	} else {
 		limVal = limitValueHtml(policy);
-		limTitle = limitShortText(policy) + (limitPolicyActive(policy) ? ' MiB/s' : '');
+		limTitle = limitShortText(policy) + (limitPolicyActive(policy) ? ' KB/s' : '');
 		limBtn = '<button type="button" class="ls-net-btn" data-cd-action="limit-set">设置</button>';
 	}
 
@@ -2469,16 +2475,16 @@ function netEditInnerHtml(dt) {
 		'<div class="ls-net-field-label">下载速度</div>' +
 		'<div class="ls-net-field is-amber">' +
 			'<span class="ls-net-field-ico down">' + ICON.down + '</span>' +
-			'<input type="text" id="ls-net-down" maxlength="8" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="下载速度" value="' + esc(sub.draft.download || '') + '"' + (busy ? ' disabled' : '') + '>' +
-			'<span class="ls-net-field-unit">MiB/s</span>' +
+			'<input type="text" id="ls-net-down" maxlength="10" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="下载速度" value="' + esc(sub.draft.download || '') + '"' + (busy ? ' disabled' : '') + '>' +
+			'<span class="ls-net-field-unit">KB/s</span>' +
 		'</div>' +
 		'<div class="ls-net-field-label">上传速度</div>' +
 		'<div class="ls-net-field is-cyan">' +
 			'<span class="ls-net-field-ico up">' + ICON.up + '</span>' +
-			'<input type="text" id="ls-net-up" maxlength="8" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="上传速度" value="' + esc(sub.draft.upload || '') + '"' + (busy ? ' disabled' : '') + '>' +
-			'<span class="ls-net-field-unit">MiB/s</span>' +
+			'<input type="text" id="ls-net-up" maxlength="10" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="上传速度" value="' + esc(sub.draft.upload || '') + '"' + (busy ? ' disabled' : '') + '>' +
+			'<span class="ls-net-field-unit">KB/s</span>' +
 		'</div>' +
-		'<div class="ls-net-chips"><span class="ls-net-chip accent">0 = 不限速</span><span class="ls-net-chip">最大 1000 MiB/s</span><span class="ls-net-chip">按线速计费</span></div>' +
+		'<div class="ls-net-chips"><span class="ls-net-chip accent">0 = 不限速</span><span class="ls-net-chip">最大 1250000 KB/s</span><span class="ls-net-chip">按线速计费</span></div>' +
 		actual +
 		errHtml +
 		'<div class="ls-cd-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>限速直接下发到 ZTE NPU；共用同一转发 MAC 的下级设备会共享这份限速额度。</span></div>' +
@@ -2636,16 +2642,16 @@ function saveLimitEdit() {
 	var upS = String(sub.draft.upload == null ? '' : sub.draft.upload).trim();
 	var down = Number(downS), up = Number(upS);
 	if (downS === '' || upS === '' || !isFinite(down) || !isFinite(up) ||
-	    down < 0 || up < 0 || down > 1000 || up > 1000) {
-		sub.error = '请输入 0～1000 MiB/s 的数值';
+	    down < 0 || up < 0 || down > 1250000 || up > 1250000) {
+		sub.error = '请输入 0～1250000 KB/s 的数值';
 		renderNetEdit(true);
 		focusNetEdit();
 		return;
 	}
-	var downBytes = Math.round(down * 1048576);
-	var upBytes = Math.round(up * 1048576);
+	var downBytes = Math.round(down * 1000);
+	var upBytes = Math.round(up * 1000);
 	if ((downBytes > 0 && downBytes < 5506) || (upBytes > 0 && upBytes < 5506)) {
-		sub.error = '非零限速最小约 0.01 MiB/s';
+		sub.error = '非零限速最小约 5.6 KB/s';
 		renderNetEdit(true);
 		focusNetEdit();
 		return;
@@ -2876,7 +2882,7 @@ function clientDetailInnerHtml() {
 	var tr = c.traffic || trafficForMac(mac, d);
 	var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 	var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
-	var rdown = fmtRate(down), rup = fmtRate(up);
+	var rdown = fmtClientRate(down), rup = fmtClientRate(up);
 	var totalDown = tr ? fmtBytes(Number(tr.total_download) || 0) : '--';
 	var totalUp = tr ? fmtBytes(Number(tr.total_upload) || 0) : '--';
 	var onlineAt = Number(c.onlineAt || 0);
@@ -3252,9 +3258,9 @@ function clientsBody(d) {
 		var tr = c.traffic || trafficForMac(mac, d);
 		var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 		var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
-		var r = d.pendingClient ? { v: '--', u: '' } : fmtRate(down + up);
+		var r = d.pendingClient ? { v: '--', u: '' } : fmtClientRate(down + up);
 		var active = !d.pendingClient && (down + up) > 0;
-		var rateTitle = d.pendingClient ? '正在读取客户端速率…' : ('下载 ' + fmtRate(down).v + ' ' + fmtRate(down).u + ' · 上传 ' + fmtRate(up).v + ' ' + fmtRate(up).u);
+		var rateTitle = d.pendingClient ? '正在读取客户端速率…' : ('下载 ' + fmtClientRate(down).v + ' ' + fmtClientRate(down).u + ' · 上传 ' + fmtClientRate(up).v + ' ' + fmtClientRate(up).u);
 		var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
 		var connTitle = conn.title;
 		if (!c.online && conn.txt === '—') {
