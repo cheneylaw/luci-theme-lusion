@@ -3556,6 +3556,26 @@ function wifiBody(list) {
 		'<div class="ls-card-body" id="ls-wifi-body">' + wifiListBody(list) + '</div>';
 }
 
+function isPonPort(n) {
+	return /^(pon|gpon|epon|xgs)/i.test(String(n || ''));
+}
+
+function isAuxPonPort(n) {
+	return /(oam|omci|ploam)/i.test(String(n || ''));
+}
+
+function pickPonPort(names) {
+	var pons = (names || []).filter(function (n) { return isPonPort(n) && !isAuxPonPort(n); });
+	pons.sort(function (a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); });
+	if (pons.length <= 1) return pons[0] || '';
+	/* Realtek exposes auxiliary PON nodes (pon-oam0 / pon-omci); keep only
+	   the real data port, preferring the canonical pon0 name. */
+	var pick = pons.filter(function (n) { return /^pon0$/i.test(n); })[0];
+	if (!pick) pick = pons.filter(function (n) { return /^pon$/i.test(n); })[0];
+	if (!pick) pick = pons.filter(function (n) { return /^(pon|gpon|epon|xgs)\d*$/i.test(n); })[0];
+	return pick || pons[0];
+}
+
 function portLabel(n) {
 	if (/^pon$/i.test(n)) return 'PON';
 	var m = String(n).match(/^lan(\d+)$/i);
@@ -3955,6 +3975,11 @@ function portList(d) {
 	});
 	var phys = names.filter(function (n) { return /^(eth|lan|wan|en|sw|port|usb|pon|gpon|epon|xgs|sfp|ge|xe|mii|ra\d|mt\d|hnat)/i.test(n); });
 	if (phys.length) names = phys;
+	var ponPort = pickPonPort(names);
+	names = names.filter(function (n) {
+		if (!isPonPort(n)) return true;
+		return ponPort ? n === ponPort : !isAuxPonPort(n);
+	});
 	names.sort(function (a, b) {
 		var ap = /^pon|^gpon|^epon|^xgs/i.test(a) ? 0 : 1, bp = /^pon|^gpon|^epon|^xgs/i.test(b) ? 0 : 1;
 		if (ap !== bp) return ap - bp;
