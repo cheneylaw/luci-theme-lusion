@@ -81,6 +81,8 @@ var UI_EN_MAP = {
 	'关': 'Off',
 	'未开启': 'Disabled',
 	'NPU 硬件加速': 'NPU hardware acceleration',
+	'NSS 硬件加速': 'NSS hardware acceleration',
+	'NSS 加速连接': 'NSS offloaded connections',
 	'实时指标': 'Live metrics',
 	'硬件转发已生效': 'Hardware forwarding active',
 	'当前未启用': 'Not enabled',
@@ -611,6 +613,14 @@ function parseFlowtableSummary(text) {
 		hw: hwVal,
 		sw: swVal
 	};
+}
+
+function parseEcmCount(text) {
+	if (text == null) return null;
+	var m = String(text).trim().match(/^(\d+)/);
+	if (!m) return null;
+	var n = parseInt(m[1], 10);
+	return (!isNaN(n) && n >= 0) ? n : null;
 }
 
 function parseNpuFreq(res) {
@@ -1314,7 +1324,8 @@ function collect(fast) {
 		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
 		(skipTraffic || hasVendorTraffic) ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
 		readText('/proc/net/nf_flowtable_summary'),
-		cachedCall('nss', 5000, function () { return readNssLoad(); })
+		cachedCall('nss', 5000, function () { return readNssLoad(); }),
+		cachedCall('ecm', 5000, function () { return readText('/sys/kernel/debug/ecm/ecm_db/connection_count'); })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -1338,6 +1349,7 @@ function collect(fast) {
 			socModel: parseSocModel(r[20]),
 			flowtable: parseFlowtableSummary(r[26]),
 			nssLoad: parseNssLoad(r[27]),
+			ecmCount: parseEcmCount(r[28]),
 			pendingClient: skipTraffic,
 			now: now
 		};
@@ -1574,13 +1586,23 @@ function cpuCoreRowsHtml(cores) {
 function npuInlineHtml(d) {
 	if (d.cpuX86) return '';
 	var hasFlow = !!(d.flowtable && d.flowtable.hw != null);
-	if (!hasFlow && d.npuFreq == null) return '';
+	var hasNss = d.ecmCount != null;
+	var showFreq = hasFlow || d.npuFreq != null;
+	if (!hasFlow && !hasNss && !showFreq) return '';
 	var m = npuMetrics(d);
 	var hwTxt = m.hw == null ? '--' : String(m.hw);
 	var flowTxt = m.flow == null ? '--' : String(m.flow);
 	var freqTxt = d.npuFreq == null ? '--' : String(d.npuFreq);
 	var flowView = !!state.npuFlowView;
 	var tiles = '';
+	if (hasNss) {
+		var nssCount = Math.max(0, Number(d.ecmCount) || 0);
+		tiles += '<div class="ls-hw-npu-tile">' +
+			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg>NSS 硬件加速</span>' +
+			'<span class="ls-hw-npu-v' + (nssCount > 0 ? ' is-on' : '') + '">' + esc(String(nssCount)) + '<small>条</small></span>' +
+			'<span class="ls-hw-npu-s">NSS 加速连接</span>' +
+		'</div>';
+	}
 	if (hasFlow) {
 		tiles += '<div class="ls-hw-npu-tile">' +
 			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg>NPU 硬件加速</span>' +
@@ -1598,12 +1620,15 @@ function npuInlineHtml(d) {
 				  '<span class="ls-hw-npu-s">硬件卸载流</span>') +
 		'</div>';
 	}
-	tiles += '<div class="ls-hw-npu-tile">' +
-		'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13.5l3.6-3.6"/><circle cx="12" cy="14" r="1.4"/></svg>NPU 频率</span>' +
-		'<span class="ls-hw-npu-v">' + esc(freqTxt) + (d.npuFreq == null ? '' : '<small>MHz</small>') + '</span>' +
-		'<span class="ls-hw-npu-s">' + (hasFlow ? '当前 PPU 频率' : 'NPU 时钟频率') + '</span>' +
-	'</div>';
-	return '<div class="ls-hw-npu-grid' + (hasFlow ? '' : ' is-single') + '">' + tiles + '</div>';
+	if (showFreq) {
+		tiles += '<div class="ls-hw-npu-tile">' +
+			'<span class="ls-hw-npu-k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13.5l3.6-3.6"/><circle cx="12" cy="14" r="1.4"/></svg>NPU 频率</span>' +
+			'<span class="ls-hw-npu-v">' + esc(freqTxt) + (d.npuFreq == null ? '' : '<small>MHz</small>') + '</span>' +
+			'<span class="ls-hw-npu-s">' + (hasFlow ? '当前 PPU 频率' : 'NPU 时钟频率') + '</span>' +
+		'</div>';
+	}
+	var tileCount = (hasNss ? 1 : 0) + (hasFlow ? 2 : 0) + (showFreq ? 1 : 0);
+	return '<div class="ls-hw-npu-grid' + (tileCount <= 1 ? ' is-single' : '') + '">' + tiles + '</div>';
 }
 
 function resourcesBody(d) {

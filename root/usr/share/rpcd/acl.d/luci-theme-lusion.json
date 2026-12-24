@@ -81,6 +81,9 @@
 				"/proc/net/nf_flowtable_summary": [
 					"read"
 				],
+				"/sys/kernel/debug/ecm/ecm_db/connection_count": [
+					"read"
+				],
 				"/proc/[0-9]*/net/nf_flowtable_summary": [
 					"read"
 				],
