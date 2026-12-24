@@ -135,9 +135,6 @@
 				"/usr/libexec/lusion-soc": [
 					"exec"
 				],
-				"/usr/libexec/lusion-npu": [
-					"exec"
-				],
 				"/tmp/luci-client-history.json": [
 					"read"
 				],
