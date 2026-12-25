@@ -906,6 +906,9 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 .ls-hero-item .ls-ico { width: 18px; height: 18px; color: var(--ls-text-3); }
 .ls-hero-item .ls-hero-k { font-size: 11px; color: var(--ls-text-3); line-height: 1.2; }
 .ls-hero-item .ls-hero-v { font-size: 13.5px; font-weight: 700; color: var(--ls-text); line-height: 1.3; white-space: nowrap; }
+.ls-hero-access { flex: 0 1 auto; min-width: 0; }
+.ls-hero-access > div { min-width: 0; }
+.ls-hero-access .ls-hero-v { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 .ls-pill {
 	display: inline-flex;
@@ -927,6 +930,7 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 
 /* Hero status chip: match the two-line metric items so it reads as a peer, not a slim tag */
 .ls-hero-meta > .ls-pill {
+	flex: none;
 	height: 32px;
 	padding: 0 12px;
 	gap: 6px;
@@ -2232,7 +2236,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-dash { gap: 12px; }
 	.ls-hero { padding: 14px; gap: 10px; }
 	.ls-hero h1 { font-size: 18px; }
-	.ls-hero-meta { width: 100%; gap: 12px; justify-content: space-between; }
+	.ls-hero-meta { width: 100%; gap: 12px; justify-content: space-between; flex-wrap: nowrap; }
 	.ls-hero-item .ls-ico { display: none; }
 
 	.ls-kpis { gap: 10px; }
@@ -2302,7 +2306,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 
 @media (max-width: 520px) {
 	.ls-pon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-	.ls-hero-meta .ls-hero-item:nth-child(n+4) { display: none; }
+	.ls-hero-meta .ls-hero-item:nth-child(n+3) { display: none; }
 	.ls-login-card { padding: 22px 18px 20px; border-radius: 20px; }
 }
 

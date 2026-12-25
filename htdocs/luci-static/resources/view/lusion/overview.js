@@ -1557,12 +1557,11 @@ function cardOpen(name) {
 	return state.collapsed.indexOf(name) < 0 ? '' : ' collapsed';
 }
 
-function heroHtml(d, homeIp) {
+function heroHtml(d, accessHost) {
 	var board = d.board || {};
 	var title = board.hostname || 'OpenWrt';
 	var fw = [ board.release && board.release.distribution, board.release && board.release.version ].filter(Boolean).join(' ') || 'OpenWrt';
 	var model = board.model || '';
-	var wanIp = firstAddr(d.main, 'ipv4-address') || '--';
 	var statusPill = d.up
 		? '<span class="ls-pill ok"><i class="ls-dot"></i>网络正常</span>'
 		: '<span class="ls-pill err"><i class="ls-dot"></i>网络未连接</span>';
@@ -1576,8 +1575,7 @@ function heroHtml(d, homeIp) {
 		'</div></div>' +
 		'<div class="ls-hero-meta">' +
 		statusPill +
-		'<div class="ls-hero-item" title="WAN IPv4"><span class="ls-ico">' + ICON.wan + '</span><div><div class="ls-hero-k">WAN</div><div class="ls-hero-v">' + esc(wanIp) + '</div></div></div>' +
-		'<div class="ls-hero-item" title="LAN IPv4"><span class="ls-ico">' + ICON.lan + '</span><div><div class="ls-hero-k">LAN</div><div class="ls-hero-v">' + esc(homeIp || '--') + '</div></div></div>' +
+		'<div class="ls-hero-item ls-hero-access" title="访问地址：' + esc(accessHost || '--') + '"><span class="ls-ico">' + ICON.link + '</span><div><div class="ls-hero-k">访问地址</div><div class="ls-hero-v">' + esc(accessHost || '--') + '</div></div></div>' +
 		'<div class="ls-hero-item" title="运行时间"><span class="ls-ico">' + ICON.clock + '</span><div><div class="ls-hero-k">运行</div><div class="ls-hero-v">' + esc(fmtUptime(d.info && d.info.uptime)) + '</div></div></div>' +
 		'</div></section>';
 }
@@ -4656,7 +4654,7 @@ return view.extend({
 	},
 
 	render: function (d) {
-		var homeIp = window.location.hostname || '192.168.1.1';
+		var accessHost = window.location.hostname || '192.168.1.1';
 		var root = document.createElement('div');
 		root.className = 'ls-dash';
 		root.id = 'ls-dash';
@@ -4668,7 +4666,7 @@ return view.extend({
 		var hasPon = !!d.pon;
 		var ponCol = (hasPon && hasWifi) ? 'ls-col-8' : 'ls-col-12';
 		var wifiCol = hasPon ? 'ls-col-4' : 'ls-col-12';
-		var heroMarkup = heroHtml(d, homeIp);
+		var heroMarkup = heroHtml(d, accessHost);
 		var trafficHtml = renderChart(trafficSamples(state.range), state.range);
 		var resourcesHtml = resourcesBody(d);
 		var clientsHtml = clientsBody(d);
@@ -4959,7 +4957,7 @@ return view.extend({
 				if (next.board && next.board.hostname) {
 					var hero = root.querySelector('.ls-hero');
 					if (hero) {
-						var hh = heroHtml(next, homeIp);
+						var hh = heroHtml(next, accessHost);
 						if (hero._lsHtml !== hh) {
 							var tmp = document.createElement('div');
 							tmp.innerHTML = hh;
