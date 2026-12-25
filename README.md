@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.2.15**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.2.16**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -92,13 +92,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.2.15-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.2.16-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.15-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.16-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.2.15.tar.gz -C /
+tar -xzf lusion-files-v0.2.16.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -239,7 +239,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.15**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.16**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -305,6 +305,13 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
 
+### v0.2.16
+- 优化：首页顶部网络卡片移除 WAN 公网 IP 展示，只保留网络状态与「访问地址」；访问地址按当前访问方式显示（域名访问显示域名，局域网 IP 访问显示局域网 IP），不再固定标为 LAN
+- 修复：移动端 360px 用域名访问时首页网络卡片被挤到换行——元信息改为单行不换行，访问地址右对齐、超长时尾部省略并保留完整悬停提示；「运行时间」继续在窄屏隐藏，桌面端仍保留状态、访问地址与运行时间
+- 修复：客户端列表吸顶表头改为实色背景并移除模糊效果，列表滚动时下方客户端行不再透出造成表头缝隙与文字重叠（浅色 / 深色模式同步适配）
+- 修复：刷新固件后客户端详情「客户端限速」显示「不限」——主题自带 rpcd 后端 `luci.lusion` 新增 `client_limits_get` / `client_limits_set`，直接读取与下发 ZTE 智能 SQM（`sqm-npu` 的 `host_limit`），不再依赖会被固件覆盖的 `luci.client-limits`；无 SQM 的设备自动回退到 `luci.client-limits`
+- 版本号：`0.2.16`（APK 包文件名按 OpenWrt 包规范为 `0.2.16-r1`）
+
 ### v0.2.15
 - 新增：QWRT / QCA NSS/ECM 设备首页「路由器状态」卡片支持显示「NSS 硬件加速」格子，通过 `/sys/kernel/debug/ecm/ecm_db/connection_count` 展示 NSS 加速连接数（0 条也保留显示）；补齐英文文案 `NSS hardware acceleration` / `NSS offloaded connections`
 - 优化：同时存在 NSS/ECM 与 flowtable 时自动隐藏 NPU 频率格子，使 NSS + NPU 硬件加速 + 卸载保持三列一行，不再出现第 4 个格子换行；无 flowtable / ECM / NPU 频率数据时隐藏空区域，不再渲染空的 NPU 频率占位
@@ -312,8 +319,6 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - 修复：升级/卸载主题时清理 rpcd 与 LuCI 会话并重启 rpcd，新增的 NSS / ECM 文件读取权限立即生效（Makefile 与 install.sh 同步，打包脚本生成的 APK/IPK 安装包也包含该逻辑）
 - 修复：主题 CSS/JS 的资源版本参数加入文件大小，重复打包或固定 mtime 时浏览器也能刷新到新版本资源
 - 优化：移动端 CPU 标题允许收缩省略、占用率数值不收缩、NSS 负载胶囊缩小，窄屏下不再裁切或错位
-- 修复：客户端列表吸顶表头改为实色背景并移除模糊效果，列表滚动时下方客户端行不再透出造成表头缝隙与文字重叠（浅色 / 深色模式同步适配）
-- 修复：刷新固件后客户端详情「客户端限速」显示「不限」——主题自带 rpcd 后端 `luci.lusion` 新增 `client_limits_get` / `client_limits_set`，直接读取与下发 ZTE 智能 SQM（`sqm-npu` 的 `host_limit`），不再依赖会被固件覆盖的 `luci.client-limits`；无 SQM 的设备自动回退到 `luci.client-limits`
 - 版本号：`0.2.15`（APK 包文件名按 OpenWrt 包规范为 `0.2.15-r1`）
 
 ### v0.2.14
@@ -492,7 +497,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.2.15）
+## 📝 当前版本说明（v0.2.16）
 
 - 在线更新会自动访问 GitHub Releases API（`api.github.com`）检查最新版本，并从 Release 下载对应的 `.apk` / `.ipk` 资产；需要路由器能够访问 GitHub，无外网或无法解析域名时会提示检查网络；
 - 更新内容区域最大高度约 5 行，超过后可滚动查看；
