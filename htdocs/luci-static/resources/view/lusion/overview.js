@@ -698,10 +698,18 @@ function parseFreq(khz) {
 
 function parseNssLoad(txt) {
 	if (txt == null) return null;
-	var m = /([0-9]+(?:\.[0-9]+)?)\s*%/.exec(String(txt));
-	if (!m) return null;
-	var n = parseFloat(m[1]);
-	return (isNaN(n) || n < 0 || n > 100) ? null : n;
+	var lines = String(txt).split(/\r?\n/);
+	for (var i = 0; i < lines.length; i++) {
+		if (lines[i].indexOf('%') < 0) continue;
+		var cols = lines[i].match(/[0-9]+(?:\.[0-9]+)?\s*%/g);
+		if (!cols || !cols.length) continue;
+		/* cpu_load_ubi prints "Min Avg Max" rows; QWRT /sbin/usage takes
+		   awk '{print $2}' = Avg, so prefer the second column. */
+		var raw = cols.length > 1 ? cols[1] : cols[0];
+		var n = parseFloat(raw);
+		if (!isNaN(n) && n >= 0 && n <= 100) return n;
+	}
+	return null;
 }
 
 function fmtFreq(mhz) {
@@ -814,15 +822,20 @@ function readCpuFreq() {
 }
 
 function readNssLoad() {
-	if (staticData.nssUnsupported)
+	var now = Date.now();
+	if (staticData.nssUnsupported && now < (staticData.nssRetryAt || 0))
 		return Promise.resolve(null);
 	return readText('/sys/kernel/debug/qca-nss-drv/stats/cpu_load_ubi').then(function (txt) {
 		if (txt == null || String(txt).trim() === '') {
-			/* Not a QWRT/NSS device: remember it so every poll does not pay an
-			   extra failed rpcd file read. */
+			/* File missing or ACL not active yet. Do not hide it for the
+			   whole page session: retry soon so a fresh login / rpcd reload
+			   brings the pill back without reloading the page. */
 			staticData.nssUnsupported = true;
+			staticData.nssRetryAt = Date.now() + 30000;
 			return null;
 		}
+		staticData.nssUnsupported = false;
+		staticData.nssRetryAt = 0;
 		return txt;
 	});
 }
