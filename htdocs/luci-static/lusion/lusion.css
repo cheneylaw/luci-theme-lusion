@@ -31,6 +31,7 @@
 		radial-gradient(860px 480px at -8% 108%, rgba(34, 211, 238, .12), transparent 62%);
 	--ls-card: rgba(255, 255, 255, .86);
 	--ls-card-2: rgba(247, 249, 253, .9);
+	--ls-ct-head-bg: #f7f9fd;
 	--ls-card-border: rgba(15, 27, 45, .07);
 	--ls-text: #0f1b2d;
 	--ls-text-2: #5a677a;
@@ -106,6 +107,7 @@
 		radial-gradient(860px 480px at -8% 108%, rgba(34, 211, 238, .13), transparent 62%);
 	--ls-card: rgba(20, 26, 36, .84);
 	--ls-card-2: rgba(25, 32, 44, .82);
+	--ls-ct-head-bg: #181f2b;
 	--ls-card-border: rgba(255, 255, 255, .07);
 	--ls-text: #e8edf5;
 	--ls-text-2: #9aa7b8;
@@ -2753,8 +2755,9 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 	position: sticky;
 	top: 0;
 	z-index: 2;
-	background: var(--ls-card-2);
-	backdrop-filter: blur(12px);
+	/* Opaque surface: translucent glass lets scrolled rows bleed through the
+	   sticky header and looks like a gap across the table header. */
+	background: var(--ls-ct-head-bg);
 }
 .ls-crow.offline { opacity: .55; }
 .ls-ct-head,
