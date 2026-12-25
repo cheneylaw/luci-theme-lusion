@@ -313,6 +313,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - 修复：主题 CSS/JS 的资源版本参数加入文件大小，重复打包或固定 mtime 时浏览器也能刷新到新版本资源
 - 优化：移动端 CPU 标题允许收缩省略、占用率数值不收缩、NSS 负载胶囊缩小，窄屏下不再裁切或错位
 - 修复：客户端列表吸顶表头改为实色背景并移除模糊效果，列表滚动时下方客户端行不再透出造成表头缝隙与文字重叠（浅色 / 深色模式同步适配）
+- 修复：刷新固件后客户端详情「客户端限速」显示「不限」——主题自带 rpcd 后端 `luci.lusion` 新增 `client_limits_get` / `client_limits_set`，直接读取与下发 ZTE 智能 SQM（`sqm-npu` 的 `host_limit`），不再依赖会被固件覆盖的 `luci.client-limits`；无 SQM 的设备自动回退到 `luci.client-limits`
 - 版本号：`0.2.15`（APK 包文件名按 OpenWrt 包规范为 `0.2.15-r1`）
 
 ### v0.2.14

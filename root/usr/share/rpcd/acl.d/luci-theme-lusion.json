@@ -40,7 +40,8 @@
 					"connections",
 					"static_ip_get",
 					"device_meta_get",
-					"device_get"
+					"device_get",
+					"client_limits_get"
 				],
 				"luci.client-limits": [
 					"settings",
@@ -199,7 +200,8 @@
 					"static_ip_save",
 					"device_meta_save",
 					"device_save",
-					"wake"
+					"wake",
+					"client_limits_set"
 				],
 				"luci.wolultra": [
 					"wake"

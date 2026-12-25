@@ -23,9 +23,8 @@ var callTraffic = rpc.declare({ object: 'luci.client-traffic', method: 'snapshot
 var callWired = rpc.declare({ object: 'luci.vantage', method: 'wired', expect: { '': {} } });
 var callStaticIpGet = rpc.declare({ object: 'luci.lusion', method: 'static_ip_get', params: [ 'mac' ], expect: { '': {} } });
 var callStaticIpSave = rpc.declare({ object: 'luci.lusion', method: 'static_ip_save', params: [ 'mac', 'action', 'ip', 'name' ], expect: { '': {} } });
-var callClientLimitSettings = rpc.declare({ object: 'luci.client-limits', method: 'settings', expect: { '': {} } });
-var callClientLimitList = rpc.declare({ object: 'luci.client-limits', method: 'list', expect: { '': {} } });
-var callSetClientLimit = rpc.declare({ object: 'luci.client-limits', method: 'set', params: [ 'mac', 'upload_bytes_per_sec', 'download_bytes_per_sec', 'connections' ], expect: { '': {} } });
+var callClientLimitSettings = rpc.declare({ object: 'luci.lusion', method: 'client_limits_get', expect: { '': {} } });
+var callSetClientLimit = rpc.declare({ object: 'luci.lusion', method: 'client_limits_set', params: [ 'mac', 'upload_bytes_per_sec', 'download_bytes_per_sec', 'connections' ], expect: { '': {} } });
 
 var CARD_KEY = 'lusion-cards-collapsed';
 var MAX_SAMPLES = 300;      /* 300 × 3 s = 15 minutes */
