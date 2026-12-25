@@ -819,6 +819,24 @@ function readNssLoad() {
 	});
 }
 
+function readEcmCount() {
+	var now = Date.now();
+	if (staticData.ecmUnsupported && now < (staticData.ecmRetryAt || 0))
+		return Promise.resolve(null);
+	return readText('/sys/kernel/debug/ecm/ecm_db/connection_count').then(function (txt) {
+		if (txt == null || String(txt).trim() === '') {
+			/* Non-QCA/ECM devices skip the rpcd read for a while, then retry
+			   so a fresh login or module load can bring the tile back. */
+			staticData.ecmUnsupported = true;
+			staticData.ecmRetryAt = Date.now() + 30000;
+			return null;
+		}
+		staticData.ecmUnsupported = false;
+		staticData.ecmRetryAt = 0;
+		return txt;
+	});
+}
+
 function readTemps() {
 	var paths = [];
 	for (var i = 0; i < 5; i++)
@@ -1325,7 +1343,7 @@ function collect(fast) {
 		(skipTraffic || hasVendorTraffic) ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
 		readText('/proc/net/nf_flowtable_summary'),
 		cachedCall('nss', 5000, function () { return readNssLoad(); }),
-		cachedCall('ecm', 5000, function () { return readText('/sys/kernel/debug/ecm/ecm_db/connection_count'); })
+		cachedCall('ecm', 5000, function () { return readEcmCount(); })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -1587,7 +1605,9 @@ function npuInlineHtml(d) {
 	if (d.cpuX86) return '';
 	var hasFlow = !!(d.flowtable && d.flowtable.hw != null);
 	var hasNss = d.ecmCount != null;
-	var showFreq = hasFlow || d.npuFreq != null;
+	/* Keep the 3-column grid to one row: NSS + flowtable already fill all
+	   three tiles, so drop the frequency tile instead of wrapping a 4th. */
+	var showFreq = !(hasNss && hasFlow) && (hasFlow || d.npuFreq != null);
 	if (!hasFlow && !hasNss && !showFreq) return '';
 	var m = npuMetrics(d);
 	var hwTxt = m.hw == null ? '--' : String(m.hw);
