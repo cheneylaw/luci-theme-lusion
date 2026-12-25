@@ -156,7 +156,7 @@ if [ -z "$PKG_UPGRADE" ]; then
 	[ -x /etc/uci-defaults/85_luci-theme-lusion ] && /etc/uci-defaults/85_luci-theme-lusion
 fi
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
-/etc/init.d/rpcd reload >/dev/null 2>&1 || true
+( sleep 2; rm -rf /var/run/rpcd/sessions/* /tmp/luci-sessions/* 2>/dev/null; /etc/init.d/rpcd restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 exit 0
 """
 
@@ -165,7 +165,9 @@ POSTRM = """#!/bin/sh
 [ "$1" = upgrade ] && exit 0
 uci -q delete luci.themes.Lusion
 if [ "$(uci -q get luci.main.mediaurlbase)" = "/luci-static/lusion" ]; then
-	if [ -d /www/luci-static/bootstrap ]; then
+	if [ -d /www/luci-static/design ] && [ -f /etc/config/design ]; then
+		uci set luci.main.mediaurlbase=/luci-static/design
+	elif [ -d /www/luci-static/bootstrap ]; then
 		uci set luci.main.mediaurlbase=/luci-static/bootstrap
 	elif [ -d /www/luci-static/argon ]; then
 		uci set luci.main.mediaurlbase=/luci-static/argon
@@ -175,7 +177,7 @@ if [ "$(uci -q get luci.main.mediaurlbase)" = "/luci-static/lusion" ]; then
 fi
 uci commit luci
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
-/etc/init.d/rpcd reload >/dev/null 2>&1 || true
+( sleep 2; rm -rf /var/run/rpcd/sessions/* /tmp/luci-sessions/* 2>/dev/null; /etc/init.d/rpcd restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 exit 0
 """
 
