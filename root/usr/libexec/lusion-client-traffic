@@ -5,6 +5,16 @@
 # totals since the helper started. Output matches the fields consumed by the
 # dashboard (rates in bytes/s, totals in bytes, keyed by client IP).
 
+# Native fast path: static aarch64 build of scripts/lusion-client-traffic.c.
+# Other architectures keep using the portable awk implementation below.
+FAST=""
+case "$(uname -m 2>/dev/null)" in
+	aarch64) FAST="$(dirname "$0")/lusion-client-traffic-aarch64" ;;
+esac
+if [ -n "$FAST" ] && [ -x "$FAST" ]; then
+	exec "$FAST"
+fi
+
 CT_FILE="${LUSION_CT_FILE:-/proc/net/nf_conntrack}"
 [ -r "$CT_FILE" ] || CT_FILE="/proc/net/ip_conntrack"
 STATE="${LUSION_CLIENT_TRAFFIC_STATE:-/tmp/lusion-client-traffic.state}"
