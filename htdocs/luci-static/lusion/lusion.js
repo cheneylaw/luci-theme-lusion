@@ -193,13 +193,27 @@
 			if (bodyRows.some(function (r) { return !!r.querySelector('th'); }))
 				continue;
 			var labels = [];
+			var headerlessActions = false;
 			if (headRow) {
 				var headCells = Array.prototype.filter.call(headRow.children, function (c) {
 					return c.tagName === 'TH' || c.tagName === 'TD';
 				});
 				labels = headCells.map(function (c) { return (c.textContent || '').trim(); });
 			}
-			var kv = labels.length < 2;
+			else {
+				/* The interfaces table is a headerless GridSection:
+				   [status box] [interface details] [row actions].
+				   Treat it as a card list on phones instead of leaving a
+				   desktop-width table that overflows the viewport. */
+				headerlessActions = t.classList.contains('cbi-section-table') &&
+					bodyRows.every(function (r) {
+						var last = r.lastElementChild;
+						return !!last && last.classList && last.classList.contains('cbi-section-actions');
+					});
+				if (!headerlessActions)
+					continue;
+			}
+			var kv = !headerlessActions && labels.length < 2;
 			if (kv) {
 				var twoCols = bodyRows.every(function (r) { return r.children.length === 2; });
 				if (!twoCols)

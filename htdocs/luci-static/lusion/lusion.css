@@ -2122,6 +2122,16 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 		max-width: 100% !important;
 		min-width: 0;
 	}
+	/* Touch dropdowns normally stretch across the whole viewport. Inside a
+	   form field that leaves short option lists needlessly wide, so size the
+	   open list to its content and keep it within the dialog/viewport. */
+	body.ls-body .cbi-value-field .cbi-dropdown[open] > ul.dropdown {
+		left: 0 !important;
+		right: auto !important;
+		width: max-content !important;
+		min-width: min(160px, calc(100vw - 48px)) !important;
+		max-width: min(320px, calc(100vw - 48px)) !important;
+	}
 	body.ls-body .cbi-value-field .control-group {
 		width: 100%;
 		max-width: 100%;
