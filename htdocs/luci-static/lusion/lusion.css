@@ -2769,6 +2769,7 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 	overflow-x: hidden;
 	scrollbar-width: thin;
 	scrollbar-color: var(--ls-track) transparent;
+	padding-top: 0; /* sticky header must sit flush with scrollport top, no gap above it */
 }
 /* Desktop two-column row: keep the clients card close to the WAN info card height */
 @media (min-width: 1241px) {
@@ -2781,6 +2782,9 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 	/* Opaque surface: translucent glass lets scrolled rows bleed through the
 	   sticky header and looks like a gap across the table header. */
 	background: var(--ls-ct-head-bg);
+	/* Cover the card body side padding too, so rows cannot peek out around it. */
+	margin: 0 -16px;
+	padding: 6px 24px 9px;
 }
 .ls-crow.offline { opacity: .55; }
 .ls-ct-head,
@@ -3680,7 +3684,6 @@ body.ls-upd-open { overflow: hidden !important; }
  * Client device detail — liquid glass dialog / mobile sheet
  * ============================================================ */
 
-#ls-clients-body .ls-ct-head { padding: 2px 8px 9px; }
 .ls-crow { padding: 8px 8px; }
 .ls-crow-click {
 	cursor: pointer;
@@ -4246,8 +4249,13 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 .ls-net-edit-panel .ls-cd-note { margin: 0; }
 .ls-net-edit-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 
+@media (max-width: 900px) {
+	#ls-clients-body .ls-ct-head { margin: 0 -13px; padding: 6px 21px 9px; }
+}
+
 @media (max-width: 600px) {
-	#ls-clients-body .ls-ct-head { padding: 2px 8px 9px; }
+	#ls-clients-body { padding-top: 4px; }
+	#ls-clients-body .ls-ct-head { display: none; }
 	.ls-crow { padding: 10px 8px; }
 }
 
