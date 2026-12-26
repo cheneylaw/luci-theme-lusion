@@ -1363,7 +1363,9 @@ function collect(fast) {
 		(skipTraffic || hasVendorTraffic) ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
 		readText('/proc/net/nf_flowtable_summary'),
 		cachedCall('nss', 5000, function () { return readNssLoad(); }),
-		cachedCall('ecm', 5000, function () { return readEcmCount(); })
+		cachedCall('ecm', 5000, function () { return readEcmCount(); }),
+		readText('/proc/net/route'),
+		fs.exec('/usr/libexec/lusion-mwan3-exit').catch(function () { return null; })
 	]).then(function (r) {
 		var now = Date.now();
 		var d = {
@@ -1388,6 +1390,8 @@ function collect(fast) {
 			flowtable: parseFlowtableSummary(r[26]),
 			nssLoad: parseNssLoad(r[27]),
 			ecmCount: parseEcmCount(r[28]),
+			defaultDev: r[29] != null ? parseDefaultDevs(r[29]) : null,
+			mwan3Ifaces: parseMwan3Ifaces(r[30]),
 			pendingClient: skipTraffic,
 			now: now
 		};
@@ -4149,6 +4153,35 @@ function ifaceDefaultRoute(i) {
 	return !!ifaceGateway(i);
 }
 
+/* Resolve the real default-route exit(s), preferring mwan3 when it is enabled
+   and active; otherwise read the kernel main routing table, then fall back to
+   the interface metadata. */
+function parseDefaultDevs(txt) {
+	if (txt == null) return null;
+	var lines = String(txt).split(/\r?\n/), best = null, out = [];
+	for (var i = 1; i < lines.length; i++) {
+		var f = lines[i].trim().split(/\s+/);
+		if (f.length < 8 || f[1] !== '00000000' || f[7] !== '00000000') continue;
+		if (!(parseInt(f[3], 16) & 1)) continue;
+		var metric = parseInt(f[6], 10);
+		if (isNaN(metric)) metric = 0;
+		if (best === null || metric < best) { best = metric; out = [f[0]]; }
+		else if (metric === best && out.indexOf(f[0]) < 0) out.push(f[0]);
+	}
+	return out.join('|');
+}
+
+function parseMwan3Ifaces(res) {
+	if (!res || res.code !== 0) return null;
+	return String(res.stdout || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+}
+
+function pathDefault(d, dev, iface, ifaceInfo) {
+	if (d && d.mwan3Ifaces != null) return d.mwan3Ifaces.indexOf(iface) >= 0;
+	if (d && d.defaultDev != null) return d.defaultDev.split('|').indexOf(dev) >= 0;
+	return ifaceDefaultRoute(ifaceInfo);
+}
+
 function lanIface(d) {
 	var list = (d && d.ifaces) || [];
 	var lan = list.filter(function (i) { return i && i.interface === 'lan'; })[0];
@@ -4173,7 +4206,7 @@ function pathUplinks(d) {
 		dev: m.l3_device || m.device || '',
 		ip: firstAddr(m, 'ipv4-address'),
 		gw: ifaceGateway(m),
-		defaultRoute: ifaceDefaultRoute(m),
+		defaultRoute: pathDefault(d, m.l3_device || m.device || '', m.interface || '', m),
 		rx: d.rx,
 		tx: d.tx
 	});
@@ -4197,7 +4230,7 @@ function pathUplinks(d) {
 			dev: dev,
 			ip: ip,
 			gw: ifaceGateway(i),
-			defaultRoute: ifaceDefaultRoute(i),
+			defaultRoute: pathDefault(d, dev, i.interface || '', i),
 			rx: pr ? pr.rx : null,
 			tx: pr ? pr.tx : null
 		});
@@ -4510,13 +4543,15 @@ function pathHtml(d) {
 	}
 	var extraHtml = '';
 	if (ups.length > 1) {
-		extraHtml = '<div class="ls-path-extra"><div class="ls-path-tags"><span class="ls-path-extra-title">其他线路</span>' +
-				(ups.slice(1).some(function (u) { return u.defaultRoute; }) ? '<span class="ls-path-tag">默认路由</span>' : '') + '</div>' + ups.slice(1).map(function (u, i) {
-			return '<div class="ls-path-extra-line">' +
-				'<div class="ls-path-extra-head"><span class="k">' + esc(String(u.iface || 'WAN').toUpperCase()) + '</span>' +
-				'<span class="ip mono">' + esc(u.ip || '--') + '</span></div>' +
-				'<div class="ls-path-rates small"><span class="ls-path-rate down" data-pv="extra-rx-' + i + '">↓ --</span><span class="ls-path-rate up" data-pv="extra-tx-' + i + '">↑ --</span></div>' +
-				'</div>';
+		extraHtml = '<div class="ls-path-extra">' + ups.slice(1).map(function (u, i) {
+			return '<div class="ls-path-node ls-path-extra-line">' +
+				'<span class="ls-path-ico">' + ICON.globe + '</span>' +
+				'<div class="ls-path-info">' +
+					'<div class="ls-path-tags"><span class="ls-path-kicker">其他线路 · ' + esc(String(u.iface || 'WAN').toUpperCase()) + '</span>' +
+					(u.defaultRoute ? '<span class="ls-path-tag">默认路由</span>' : '') + '</div>' +
+					'<strong class="ls-path-title">' + esc(u.ip || '--') + '</strong>' +
+					'<div class="ls-path-rates"><span class="ls-path-rate down" data-pv="extra-rx-' + i + '">↓ --</span><span class="ls-path-rate up" data-pv="extra-tx-' + i + '">↑ --</span></div>' +
+				'</div></div>';
 		}).join('') + '</div>';
 	}
 	var gwCol = '<div class="ls-path-gws">' +
@@ -4589,7 +4624,9 @@ function pathKey(d) {
 	var parts = [];
 	var ups = pathUplinks(d);
 	var board = d.board || {};
-	parts.push(d.isWan ? 'w' : 'l', board.hostname || '', board.model || '', lanIpOf(d), wanGateway(d));
+	parts.push(d.isWan ? 'w' : 'l', board.hostname || '', board.model || '', lanIpOf(d), wanGateway(d),
+		'def:' + (d.defaultDev == null ? '-' : d.defaultDev),
+		'mw:' + (d.mwan3Ifaces == null ? '-' : d.mwan3Ifaces.join('|')));
 	ups.forEach(function (u) { parts.push('u:' + [u.iface, u.proto, u.ip, u.gw, u.dev].join('|')); });
 	parts.push('dns:' + ((d.main && Array.isArray(d.main['dns-server']) && d.main['dns-server'][0]) || ''));
 	if (d.wifi && d.wifi.length) {
