@@ -1769,6 +1769,13 @@ body.ls-body .cbi-radio {
 body.ls-body .cbi-dropdown > ul,
 body.ls-body .cbi-dropdown > .open { border-radius: 12px; }
 
+/* Dropdowns inside cards, tables or horizontal scrollers must escape their
+   containers instead of being clipped at the table / scroll area edge. */
+body.ls-body .table:has(.cbi-dropdown[open]),
+body.ls-body .ls-table-scroll:has(.cbi-dropdown[open]) {
+	overflow: visible;
+}
+
 body.ls-body .modal,
 body.ls-body .modal.overlay > div {
 	border-radius: 18px;
@@ -1779,7 +1786,9 @@ body.ls-body #modal_overlay > div {
 	border-radius: 18px;
 	box-shadow: var(--ls-shadow-lg);
 	color: var(--ls-text);
-	overflow: hidden;
+	/* LuCI expands touch dropdowns to the full viewport width; clipping the
+	   dialog would cut off the left edge of their option labels. */
+	overflow: visible;
 }
 body.ls-body #modal_overlay h4 { color: var(--ls-text); }
 
