@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.2.17**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.2.18**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -92,13 +92,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.2.17-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.2.18-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.17-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.18-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.2.17.tar.gz -C /
+tar -xzf lusion-files-v0.2.18.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -239,7 +239,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.17**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.18**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -304,6 +304,14 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - 侧栏二级菜单补齐图标（概览、进程、实时信息、WireGuard、路由、交换机、诊断、IPTV、Mesh、PON 等按分组路径匹配，未知项仍保留圆点）
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
+
+### v0.2.18
+- 修复：桌面端和平板端客户端列表吸顶表头滚动时上方和两侧露出缝隙、下方设备行透出的问题——表头贴合滚动容器顶部并横向覆盖卡片内边距，滚动内容完全遮挡
+- 优化：接口列表（网络 → 接口）适配移动端卡片布局——无表头的 GridSection 三列表格自动识别为卡片，接口状态、连接信息与操作按钮纵向排列，重启 / 停止 / 编辑 / 删除按钮自动换行，不再横向溢出或被裁切
+- 修复：接口添加 / 编辑等弹窗和表单里的下拉菜单（如「添加新接口」的设备选择）显示不全——弹窗容器取消 `overflow: hidden`，不再裁掉 LuCI 触屏展开的下拉列表；同时下拉列表按选项内容宽度收缩（最大 320px 并保留视口边距），不再整屏铺满
+- 修复：表格与横向滚动容器中的 `cbi-dropdown` 展开时自动松开容器裁切，避免 DHCP、防火墙、路由等带下拉菜单的表格页面出现同类问题
+- 说明：v0.2.17 曾以同名安装包刷新发布，本版本将上述修复统一以 `0.2.18` 正式发布，确保在线检查更新可以正常识别
+- 版本号：`0.2.18`（APK 包文件名按 OpenWrt 包规范为 `0.2.18-r1`）
 
 ### v0.2.17
 - 修复：桌面端客户端列表吸顶表头滚动时上方和两侧露出缝隙、下方设备行透出的问题——表头贴合滚动容器顶部并横向覆盖卡片内边距，滚动内容完全遮挡
@@ -504,7 +512,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.2.17）
+## 📝 当前版本说明（v0.2.18）
 
 - 在线更新会自动访问 GitHub Releases API（`api.github.com`）检查最新版本，并从 Release 下载对应的 `.apk` / `.ipk` 资产；需要路由器能够访问 GitHub，无外网或无法解析域名时会提示检查网络；
 - 更新内容区域最大高度约 5 行，超过后可滚动查看；
