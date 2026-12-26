@@ -1353,7 +1353,7 @@ function collect(fast) {
 		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
 		readCpuFreq(),
 		fast ? Promise.resolve(null) : cachedCall('wifiTemp', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi-temp'); }),
-		fs.exec('/usr/libexec/lusion-npu').catch(function () { return null; }),
+		cachedCall('npu', 10000, function () { return fs.exec('/usr/libexec/lusion-npu').catch(function () { return null; }); }),
 		readStaticText('/proc/cpuinfo', 'cpuinfo'),
 		readStaticExec('/usr/libexec/lusion-soc', 'soc'),
 		cachedCall('hostHints', 60000, function () { return callHostHints(); }),
