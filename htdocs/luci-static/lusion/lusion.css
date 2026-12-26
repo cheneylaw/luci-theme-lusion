@@ -4689,13 +4689,46 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		max-height: 50vh !important;
 	}
 
-	/* Data tables: convert rows to labelled cards instead of sideways scroll. */
+	/* Data tables: converted card tables expand; plain tables stay bounded and
+	   wrap their cells instead of pushing the whole page wider than the screen. */
 	body.ls-body:not(.ls-lumen) .ls-table-scroll {
-		overflow-x: visible;
+		overflow-x: auto;
 		width: 100%;
 		min-width: 0;
 		max-width: 100%;
 		flex: 1 1 100%;
+	}
+	body.ls-body:not(.ls-lumen) .ls-table-scroll:has(> .ls-card-table) {
+		overflow-x: visible;
+	}
+	body.ls-body:not(.ls-lumen) .ls-table-scroll > .table:not(.ls-card-table) {
+		width: 100% !important;
+		min-width: 0 !important;
+		max-width: 100% !important;
+		table-layout: auto !important;
+	}
+	body.ls-body:not(.ls-lumen) .ls-table-scroll > .table:not(.ls-card-table) :is(.td, .th),
+	body.ls-body:not(.ls-lumen) .ls-table-scroll > .table:not(.ls-card-table) td,
+	body.ls-body:not(.ls-lumen) .ls-table-scroll > .table:not(.ls-card-table) th {
+		white-space: normal !important;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		min-width: 0;
+	}
+	body.ls-body:not(.ls-lumen) .ls-table-scroll > .table:not(.ls-card-table) td:first-child {
+		width: 26%;
+		padding-left: 10px;
+		padding-right: 6px;
+	}
+	body.ls-body:not(.ls-lumen) .ls-table-scroll > .table:not(.ls-card-table) td + td {
+		padding-left: 8px;
+		padding-right: 10px;
+	}
+	body.ls-body:not(.ls-lumen) .ls-table-scroll > .table:not(.ls-card-table) :is(.td, .th) > * {
+		max-width: 100%;
+		white-space: normal !important;
+		overflow-wrap: anywhere;
+		box-sizing: border-box;
 	}
 
 	/* Network diagnostics: stack the command cells in one column with dividers,
