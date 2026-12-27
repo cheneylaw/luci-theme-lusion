@@ -183,6 +183,15 @@
 				],
 				"/proc/net/nf_conntrack_count": [
 					"read"
+				],
+				"/proc/net/route": [
+					"read"
+				],
+				"/proc/[0-9]*/net/route": [
+					"read"
+				],
+				"/usr/libexec/lusion-mwan3-exit": [
+					"exec"
 				]
 			},
 			"uci": [
