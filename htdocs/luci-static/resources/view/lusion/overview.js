@@ -48,6 +48,7 @@ var UI_EN_MAP = {
 	'路由器状态': 'Router status',
 	'客户端': 'Clients',
 	'上网信息': 'Internet info',
+	'拨号时长': 'Dial-up uptime',
 	'物理接口': 'Physical ports',
 	'收起或展开': 'Collapse or expand',
 	'展开': 'Expand',
@@ -274,6 +275,7 @@ var UI_EN_RULES = [
 	[/\n隐藏网络$/, '\nHidden network'],
 	[/^运行 (\d+) 小时 (\d+) 分$/, 'Uptime $1h $2m'],
 	[/^运行 (\d+) 分钟$/, 'Uptime $1 min'],
+	[/^(\d+) 天 (\d+) 小时 (\d+) 分$/, '$1d $2h $3m'],
 	[/^(\d+) 天 (\d+) 小时$/, '$1d $2h'],
 	[/^(\d+) 小时 (\d+) 分$/, '$1h $2m'],
 	[/^(\d+) 分钟$/, '$1 min'],
@@ -528,6 +530,16 @@ function fmtUptime(sec) {
 	sec = Math.floor(sec);
 	var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
 	if (d > 0) return d + ' 天 ' + h + ' 小时';
+	if (h > 0) return h + ' 小时 ' + m + ' 分';
+	return Math.max(1, m) + ' 分钟';
+}
+
+/* WAN dial-up uptime: show minutes too when days are present. */
+function fmtDialUptime(sec) {
+	if (sec == null || isNaN(sec) || sec < 0) return '--';
+	sec = Math.floor(sec);
+	var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+	if (d > 0) return d + ' 天 ' + h + ' 小时 ' + m + ' 分';
 	if (h > 0) return h + ' 小时 ' + m + ' 分';
 	return Math.max(1, m) + ' 分钟';
 }
@@ -3546,6 +3558,7 @@ function wanInfoBody(d) {
 	return '<div class="ls-info-list">' +
 		infoRow(ICON.globe, 'WAN IPv4', escV(ip4), true, ip4) +
 		infoRow(ICON.link, 'WAN 网关', escV(gw), true, gw) +
+		infoRow(ICON.clock, '拨号时长', escV(fmtDialUptime(m.uptime)), false, '') +
 		infoRow(ICON.pulse, '网关延迟', latencyHtml(), false, '') +
 		infoRow(ICON.nat, 'NAT 类型', natHtml(d), false, '') +
 		infoRow(ICON.dns, 'DNS 1', escV(dns1), true, dns1) +

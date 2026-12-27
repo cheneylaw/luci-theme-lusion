@@ -2774,6 +2774,16 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 /* Desktop two-column row: keep the clients card close to the WAN info card height */
 @media (min-width: 1241px) {
 	#ls-clients-body { max-height: 300px; overscroll-behavior: contain; }
+	/* When the WAN info card is expanded, let the clients list stretch to fill
+	   the same row height so both cards keep matching bottom edges (e.g. after
+	   the dial-up uptime row is added). The list still scrolls internally. */
+	.ls-grid:has(> .ls-card[data-card="waninfo"]:not(.collapsed)) > .ls-card[data-card="clients"] #ls-clients-body {
+		max-height: none;
+		flex: 1 1 0;
+		height: 0;
+		min-height: 0;
+		overscroll-behavior: contain;
+	}
 }
 #ls-clients-body .ls-ct-head {
 	position: sticky;
