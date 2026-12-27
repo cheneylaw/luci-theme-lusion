@@ -210,7 +210,21 @@
 						var last = r.lastElementChild;
 						return !!last && last.classList && last.classList.contains('cbi-section-actions');
 					});
-				if (!headerlessActions)
+				/* Headerless key/value tables (e.g. Prism diagnostic panels):
+				   two cells per row with a single <strong>/<b> label in the first
+				   cell. Convert them to cards too, otherwise long badges in the
+				   value column squeeze the label into a vertical strip. */
+				var headerlessKv = !headerlessActions && bodyRows.every(function (r) {
+					var cells = r.children;
+					if (!cells || cells.length !== 2 || cells[0].tagName !== 'TD' || cells[1].tagName !== 'TD')
+						return false;
+					var first = cells[0];
+					if (first.children.length !== 1)
+						return false;
+					var tag = first.children[0].tagName;
+					return tag === 'STRONG' || tag === 'B';
+				});
+				if (!headerlessActions && !headerlessKv)
 					continue;
 			}
 			var kv = !headerlessActions && labels.length < 2;
