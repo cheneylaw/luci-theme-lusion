@@ -1456,29 +1456,41 @@ return baseclass.extend({
 
 	buildGroup: function (group, ctx) {
 		var self = this;
+		var children = ui.menu.getChildren(group).filter(function (child) { return !child.hidden; });
+		var baseParts = [ 'admin', group.name ];
+		var isLeaf = !children.length;
 		var collapsed = readCollapsed();
-		var gEl = E('div', { 'class': 'ls-group' + (collapsed.indexOf(group.name) >= 0 ? ' collapsed' : ''), 'data-group': group.name });
+		var gEl = E('div', { 'class': 'ls-group' + (!isLeaf && collapsed.indexOf(group.name) >= 0 ? ' collapsed' : ''), 'data-group': group.name });
 
 		var head = E('button', { type: 'button', 'class': 'ls-group-head', 'aria-expanded': collapsed.indexOf(group.name) >= 0 ? 'false' : 'true' }, [
 			spanHtml('ls-ico', iconFor(group)),
 			E('span', { 'class': 'ls-gtitle' }, [ _(group.title) ]),
 			spanHtml('ls-ico ls-caret', ICONS.caret)
 		]);
-		head.addEventListener('click', function () {
-			var isClosed = gEl.classList.toggle('collapsed');
-			head.setAttribute('aria-expanded', isClosed ? 'false' : 'true');
-			var list = readCollapsed().filter(function (n) { return n !== group.name; });
-			if (isClosed)
-				list.push(group.name);
-			writeCollapsed(list);
-		});
+		if (isLeaf) {
+			var caret = head.querySelector('.ls-caret');
+			if (caret)
+				caret.style.display = 'none';
+			head.removeAttribute('aria-expanded');
+			head.addEventListener('click', function () {
+				var href = firstUrl(group, baseParts);
+				if (href)
+					window.location.href = href;
+			});
+		} else {
+			head.addEventListener('click', function () {
+				var isClosed = gEl.classList.toggle('collapsed');
+				head.setAttribute('aria-expanded', isClosed ? 'false' : 'true');
+				var list = readCollapsed().filter(function (n) { return n !== group.name; });
+				if (isClosed)
+					list.push(group.name);
+				writeCollapsed(list);
+			});
+		}
 		gEl.appendChild(head);
 
 		var ul = E('ul', { 'class': 'ls-sub' });
-		var baseParts = [ 'admin', group.name ];
-		ui.menu.getChildren(group).forEach(function (child) {
-			if (child.hidden)
-				return;
+		children.forEach(function (child) {
 			var active = (self.path[1] === group.name && self.path[2] === child.name);
 			var a = E('a', {
 				'class': 'ls-item' + (active ? ' active' : ''),
@@ -1489,7 +1501,8 @@ return baseclass.extend({
 			]);
 			ul.appendChild(E('li', {}, [ a ]));
 		});
-		gEl.appendChild(ul);
+		if (!isLeaf)
+			gEl.appendChild(ul);
 		return gEl;
 	},
 
@@ -1644,11 +1657,12 @@ return baseclass.extend({
 
 		this.groups.forEach(function (g) {
 			var active = (self.path[1] === g.name && !self.isHome);
+			var children = ui.menu.getChildren(g).filter(function (c) { return !c.hidden; });
 			dock.appendChild(E('button', {
 				'type': 'button',
 				'class': 'ls-dock-item' + (active ? ' active' : ''),
 				'data-dock-group': g.name,
-				'aria-haspopup': 'menu',
+				'aria-haspopup': children.length ? 'menu' : 'false',
 				'aria-expanded': 'false'
 			}, [
 				spanHtml('ls-ico', iconFor(g)),
@@ -1674,6 +1688,13 @@ return baseclass.extend({
 			var group = self.groups.filter(function (g) { return g.name === gname; })[0];
 			if (!group)
 				return;
+			var children = ui.menu.getChildren(group).filter(function (c) { return !c.hidden; });
+			if (!children.length) {
+				var href = firstUrl(group, [ 'admin', group.name ]);
+				if (href)
+					window.location.href = href;
+				return;
+			}
 			item.setAttribute('aria-expanded', 'true');
 			openPop(item, group);
 		});
