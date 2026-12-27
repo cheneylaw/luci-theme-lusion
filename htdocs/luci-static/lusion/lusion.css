@@ -4888,6 +4888,84 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 	}
 	body.ls-body .ls-topbar .ls-brand-ver { padding-left: 7px; padding-right: 7px; }
 	body.ls-body .ls-main { padding: 10px 12px 110px; }
+
+	/* zte-sqm (Prism / SQM NPU) mobile layout: keep every panel inside the
+	   viewport even when the app's own CSS predates its responsive grids. */
+	body.ls-body[data-page="admin-network-zte-sqm"] .ls-main,
+	body.ls-body[data-page="admin-network-zte-sqm"] .ls-content {
+		width: 100%;
+		max-width: 100%;
+		margin-right: 0;
+		box-sizing: border-box;
+		overflow-x: clip;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		overflow-x: clip;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap :is(
+		.zsqm-mac-layout, .zsqm-pie-grid, .zsqm-kpis,
+		.zsqm-cat-grid, .zsqm-ctl-grid, .zsqm-audit-row
+	) {
+		grid-template-columns: minmax(0, 1fr) !important;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-nav {
+		grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)) !important;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap :is(
+		.zsqm-hero, .zsqm-card, .zsqm-tab, .zsqm-alertbar, .zsqm-feedback,
+		.zsqm-hist-bar, .zsqm-sec-hd, .zsqm-btn-row, .zsqm-behavior-right,
+		.zsqm-dev-list, .zsqm-dev-item, .zsqm-pie-grid > *, .zsqm-legend-row
+	) {
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap :is(
+		.zsqm-hero > *, .zsqm-sec-hd > *, .zsqm-btn-row > *,
+		.zsqm-hist-bar > *, .zsqm-dev-item > div, .zsqm-legend-row > *
+	) {
+		min-width: 0;
+		max-width: 100%;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap :is(
+		.zsqm-sec-title, .zsqm-muted, .zsqm-dev-item, .zsqm-legend-row,
+		.zsqm-legend-row span, .zsqm-cat-tile, .zsqm-tab, .zsqm-tab-head
+	) {
+		overflow-wrap: anywhere;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap :is(
+		.zsqm-table-wrap, .zsqm-drill-table-wrap
+	) {
+		width: 100%;
+		max-width: 100%;
+		overflow-x: auto;
+	}
+	/* Slightly tighter cards and tab tiles on phones so the page stays compact. */
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-nav { gap: 8px; margin-bottom: 12px; }
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-tab {
+		padding: 9px 10px;
+		gap: 3px;
+		border-radius: 14px;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-tab-head {
+		flex-wrap: wrap;
+		gap: 2px 8px;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-tab-meta { line-height: 1.45; }
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-card {
+		padding: 12px;
+		border-radius: 14px;
+	}
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-sec-hd { margin-bottom: 10px; }
+	body.ls-body .network-status-table .ifacebox-body .ifacebadge {
+		min-width: 0;
+		max-width: 100%;
+		flex-wrap: wrap;
+	}
 }
 
 @media (max-width: 420px) {
@@ -4900,4 +4978,24 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		font-size: 12px;
 		padding: 6px 8px !important;
 	}
+}
+
+/* LuCI itemlist rows inside .ifacebox (status overview, interface cards)
+   inherit nowrap spans; let long values such as IPv6 addresses wrap instead
+   of overflowing the card and the viewport. */
+body.ls-body .ifacebox-body .nowrap {
+	white-space: normal !important;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+body.ls-body .network-status-table .ifacebox {
+	white-space: normal;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+body.ls-body .network-status-table .ifacebox-body,
+body.ls-body .network-status-table .ifacebox-body > * {
+	min-width: 0;
+	max-width: 100%;
 }
