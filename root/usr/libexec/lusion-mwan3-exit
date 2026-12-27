@@ -5,6 +5,7 @@ out="$(/bin/ubus call mwan3 status 2>/dev/null)" || exit 1
 [ -n "$out" ] || exit 1
 if printf '%s\n' "$out" | grep -q '"dwan_v4_policy":'; then
   printf '%s\n' "$out" | awk '
+    /"dwan_v4_policy":[[:space:]]*\[\]/ { exit }
     /"dwan_v4_policy":/ { f=1; next }
     f && /\]/ { exit }
     f && /"interface":/ { s=$0; sub(/.*"interface": "/,"",s); sub(/".*/,"",s); iface=s }
