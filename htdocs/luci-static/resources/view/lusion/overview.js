@@ -499,14 +499,62 @@ function esc(s) {
 	});
 }
 
-function fmtRate(bps) {
+var rateTierMemo = {};
+
+function rateTierOf(bits) {
+	if (bits >= 1e9) return 2;
+	if (bits >= 1e6) return 1;
+	return 0;
+}
+
+function fmtRateAtTier(bits, tier) {
+	if (tier === 2)
+		return { v: (bits / 1e9).toFixed(2), u: 'Gb/S' };
+	if (tier === 1) {
+		var mb = (bits / 1e6).toFixed(1);
+		if (mb.slice(-2) === '.0') mb = mb.slice(0, -2);
+		return { v: mb, u: 'Mb/S' };
+	}
+	var kb = Math.max(0, bits) / 1e3;
+	if (kb <= 0)
+		return { v: '0', u: 'Kb/S' };
+	if (kb < 10) {
+		var kv = kb.toFixed(1);
+		if (kv.slice(-2) === '.0') kv = kv.slice(0, -2);
+		return { v: kv, u: 'Kb/S' };
+	}
+	return { v: Math.min(999, Math.round(kb)).toFixed(0), u: 'Kb/S' };
+}
+
+/* `key` enables per-slot hysteresis: upgrade immediately, downgrade only
+ * after two consecutive samples below 0.9x of the current tier threshold.
+ * An extreme drop (< 0.1x threshold) downgrades immediately to avoid
+ * displaying values such as "0.00 Gb/S". */
+function fmtRate(bps, key) {
 	if (bps == null || isNaN(bps))
 		return { v: '--', u: '' };
-	var bits = bps * 8;
-	if (bits >= 1e9) return { v: (bits / 1e9).toFixed(2), u: 'Gb/S' };
-	if (bits >= 1e6) return { v: (bits / 1e6).toFixed(1), u: 'Mb/S' };
-	if (bits >= 1e3) return { v: (bits / 1e3).toFixed(0), u: 'Kb/S' };
-	return { v: bits.toFixed(0), u: 'b/S' };
+	var bits = Math.max(0, Number(bps)) * 8;
+	if (!key)
+		return fmtRateAtTier(bits, rateTierOf(bits));
+	var memo = rateTierMemo[key];
+	if (!memo) {
+		memo = rateTierMemo[key] = { tier: rateTierOf(bits), down: 0 };
+		return fmtRateAtTier(bits, memo.tier);
+	}
+	var tier = memo.tier;
+	if (tier === 2 && bits < 9e8) {
+		if (bits < 1e8) { tier = rateTierOf(bits); memo.down = 0; }
+		else if (++memo.down >= 2) { tier = 1; memo.down = 0; }
+	} else if (tier === 1 && bits < 9e5) {
+		if (bits < 1e5) { tier = rateTierOf(bits); memo.down = 0; }
+		else if (++memo.down >= 2) { tier = 0; memo.down = 0; }
+	} else {
+		memo.down = 0;
+		if (bits >= 1e9) tier = 2;
+		else if (bits >= 1e6 && tier < 1) tier = 1;
+	}
+	memo.tier = tier;
+	return fmtRateAtTier(bits, tier);
 }
 
 function fmtClientRate(bps) {
@@ -1597,7 +1645,7 @@ function heroHtml(d, accessHost) {
 }
 
 function kpiHtml(d) {
-	var rx = fmtRate(d.rx), tx = fmtRate(d.tx);
+	var rx = fmtRate(d.rx, 'kpi-rx'), tx = fmtRate(d.tx, 'kpi-tx');
 	var connPct = (d.conn != null && d.connMax) ? Math.min(100, d.conn / d.connMax * 100) : 0;
 	var devLabel = d.isWan ? 'WAN 实际接收速率' : '上联接口实际接收速率';
 	return '<section class="ls-kpis">' +
@@ -3800,8 +3848,8 @@ function portTooltipHtml(dev, d) {
 	var ips = portIps(ifs);
 	var ipTxt = ips.length ? ips.map(esc).join('<br>') : '—';
 	var rates = (d.portRates && d.portRates[dev]) || null;
-	var rx = fmtRate(rates ? rates.rx : null);
-	var tx = fmtRate(rates ? rates.tx : null);
+	var rx = fmtRate(rates ? rates.rx : null, 'port-tip:' + dev + ':rx');
+	var tx = fmtRate(rates ? rates.tx : null, 'port-tip:' + dev + ':tx');
 	var st = di.statistics || {};
 	var totalTxt = (st.rx_bytes != null || st.tx_bytes != null)
 		? '累计接收 ' + fmtBytes(Number(st.rx_bytes) || 0) + ' · 累计发送 ' + fmtBytes(Number(st.tx_bytes) || 0)
@@ -4469,7 +4517,7 @@ function pathWiredRates(d, ports) {
 function pathRatesMap(d) {
 	var vals = {};
 	function put(rxKey, txKey, r) {
-		var rx = fmtRate(r ? r.rx : null), tx = fmtRate(r ? r.tx : null);
+		var rx = fmtRate(r ? r.rx : null, 'path:' + rxKey), tx = fmtRate(r ? r.tx : null, 'path:' + txKey);
 		vals[rxKey] = '↓ ' + rx.v + (rx.u ? ' ' + rx.u : '');
 		vals[txKey] = '↑ ' + tx.v + (tx.u ? ' ' + tx.u : '');
 	}
@@ -4935,7 +4983,7 @@ return view.extend({
 		/* live updates */
 		function update(next) {
 			var $ = function (id) { return root.querySelector('#' + id); };
-			var rx = fmtRate(next.rx), tx = fmtRate(next.tx);
+			var rx = fmtRate(next.rx, 'kpi-rx'), tx = fmtRate(next.tx, 'kpi-tx');
 			var el, html;
 
 			if ((el = $('ls-kpi-rx'))) setHtmlCached(el, rx.v + ' <small>' + rx.u + '</small>');
