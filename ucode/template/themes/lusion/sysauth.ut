@@ -54,6 +54,9 @@
 					var r = document.documentElement;
 					r.setAttribute('data-theme', dark ? 'dark' : 'light');
 					r.setAttribute('data-darkmode', String(!!dark));
+					var tones = ['xinglan', 'bihai', 'senlv', 'hupo', 'feiying', 'shimo'];
+					var t = localStorage.getItem('lusion-tone');
+					r.setAttribute('data-tone', tones.indexOf(t) >= 0 ? t : 'xinglan');
 				} catch (e) {}
 			})();
 		</script>
@@ -72,7 +75,7 @@
 				<header class="ls-login-head">
 					<div class="ls-login-brand">
 						<span class="ls-logo" aria-hidden="true">
-							<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-login" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-login)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
+							<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-login" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--ls-accent-strong-1)"/><stop offset="1" style="stop-color:var(--ls-accent-strong-2)"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-login)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
 						</span>
 						<div style="min-width:0">
 							<div class="ls-login-title">{{ brand_title }}</div>

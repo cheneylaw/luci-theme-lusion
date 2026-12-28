@@ -34,12 +34,6 @@
 	const i18n_st = stat('/usr/lib/lua/luci/i18n');
 	const i18n_v = i18n_st?.mtime ?? 0;
 
-	let cur_media = uci.get('luci', 'main', 'mediaurlbase') ?? '';
-	if (type(cur_media) != 'string')
-		cur_media = '';
-	let cur_slug = replace(cur_media, /^\/luci-static\//, '');
-	let cur_theme = (cur_slug == 'lusion' || !length(cur_slug)) ? 'Lusion' : cur_slug;
-
 	/* Some apps (e.g. luci-app-maofan) register admin/dashboard as a visible
 	   default landing page. Keep Lusion's own dashboard as the root entry. */
 	const lusion_path = join('/', ctx.request_path ?? []);
@@ -69,6 +63,9 @@
 					var r = document.documentElement;
 					r.setAttribute('data-theme', dark ? 'dark' : 'light');
 					r.setAttribute('data-darkmode', String(!!dark));
+					var tones = ['xinglan', 'bihai', 'senlv', 'hupo', 'feiying', 'shimo'];
+					var t = localStorage.getItem('lusion-tone');
+					r.setAttribute('data-tone', tones.indexOf(t) >= 0 ? t : 'xinglan');
 				} catch (e) {}
 			})();
 		</script>
@@ -91,7 +88,7 @@
 			<aside class="ls-sidebar" id="ls-sidebar">
 				<div class="ls-brand">
 					<a class="ls-logo" href="{{ dispatcher.build_url('admin/lusion/overview') }}" title="{{ is_en ? 'Lusion dashboard' : 'Lusion 仪表盘' }}" aria-label="{{ is_en ? 'Lusion dashboard' : 'Lusion 仪表盘' }}">
-						<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-side" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-side)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
+						<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-side" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--ls-accent-strong-1)"/><stop offset="1" style="stop-color:var(--ls-accent-strong-2)"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-side)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
 					</a>
 					<div class="ls-brand-text">
 						<div class="ls-brand-title">
@@ -125,7 +122,7 @@
 			<div class="ls-mobile-panel" id="ls-mobile-panel" aria-hidden="true">
 				<div class="ls-mobile-panel-head">
 					<span class="ls-logo sm" aria-hidden="true">
-						<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-mob" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-mob)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
+						<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-mob" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--ls-accent-strong-1)"/><stop offset="1" style="stop-color:var(--ls-accent-strong-2)"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-mob)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
 					</span>
 					<strong>{{ brand_title }}</strong>
 					<button type="button" class="ls-brand-ver ls-ver-btn ls-ver-mini" data-lusion-update-trigger title="{{ is_en ? 'Check for theme updates' : '检查主题更新' }}" aria-label="{{ is_en ? 'Check for theme updates' : '检查主题更新' }}">
@@ -145,7 +142,7 @@
 					<div class="ls-topbar-left">
 						<a class="ls-mobile-brand" href="{{ dispatcher.build_url('admin/lusion/overview') }}">
 							<span class="ls-logo sm" aria-hidden="true">
-								<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-top)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
+								<svg viewBox="0 0 48 48"><defs><linearGradient id="lsg-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--ls-accent-strong-1)"/><stop offset="1" style="stop-color:var(--ls-accent-strong-2)"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#lsg-top)"/><path d="M24 11 L37 33.5 H11 Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 11 V33.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/></svg>
 							</span>
 							<strong>{{ brand_title }}</strong>
 						</a>
@@ -160,15 +157,17 @@
 						</div>
 					</div>
 					<div class="ls-topbar-right">
-						<div class="ls-theme-picker" id="ls-theme-picker">
-							<button type="button" class="ls-theme-btn" id="ls-theme-btn" aria-haspopup="listbox" aria-expanded="false" data-current="{{ cur_theme }}" title="{{ is_en ? 'Current theme: ' + cur_theme + ', click to switch' : '当前主题：' + cur_theme + '，点击切换' }}" aria-label="{{ is_en ? 'Current theme: ' + cur_theme + ', click to switch' : '当前主题：' + cur_theme + '，点击切换' }}">
+						<div class="ls-tone-picker" id="ls-tone-picker">
+							<button type="button" class="ls-tone-btn" id="ls-tone-btn" aria-haspopup="listbox" aria-expanded="false" title="{{ is_en ? 'Switch theme tone' : '切换主题色调' }}" aria-label="{{ is_en ? 'Switch theme tone' : '切换主题色调' }}">
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H13a2 2 0 0 1 0-4h3.5A4.5 4.5 0 0 0 21 8.5C21 5.5 17 3 12 3Z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="7" r="1" fill="currentColor" stroke="none"/></svg>
-								<span class="ls-theme-name">{{ cur_theme }}</span>
-								<svg class="ls-theme-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+								<svg class="ls-tone-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 							</button>
-							<div class="ls-theme-pop" id="ls-theme-pop" role="listbox" aria-label="{{ is_en ? 'Installed themes' : '已安装的主题' }}" hidden>
-								<div class="ls-theme-pop-title">{{ is_en ? 'Installed themes' : '已安装的主题' }}</div>
-								<div class="ls-theme-list" id="ls-theme-list"></div>
+							<div class="ls-tone-pop" id="ls-tone-pop" role="listbox" aria-label="{{ is_en ? 'Theme tone' : '主题色调' }}" hidden>
+								<div class="ls-tone-pop-head">
+									<span class="ls-tone-pop-title">{{ is_en ? 'Theme tone' : '主题色调' }}</span>
+									<span class="ls-tone-current" id="ls-tone-current"></span>
+								</div>
+								<div class="ls-tone-list" id="ls-tone-list"></div>
 							</div>
 						</div>
 						<div class="ls-mode" id="ls-mode" role="group" aria-label="{{ is_en ? 'Appearance mode' : '外观模式' }}">
