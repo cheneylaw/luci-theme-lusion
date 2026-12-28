@@ -503,10 +503,10 @@ function fmtRate(bps) {
 	if (bps == null || isNaN(bps))
 		return { v: '--', u: '' };
 	var bits = bps * 8;
-	if (bits >= 1e9) return { v: (bits / 1e9).toFixed(2), u: 'Gb' };
-	if (bits >= 1e6) return { v: (bits / 1e6).toFixed(1), u: 'Mb' };
-	if (bits >= 1e3) return { v: (bits / 1e3).toFixed(0), u: 'Kb' };
-	return { v: bits.toFixed(0), u: 'b' };
+	if (bits >= 1e9) return { v: (bits / 1e9).toFixed(2), u: 'Gb/S' };
+	if (bits >= 1e6) return { v: (bits / 1e6).toFixed(1), u: 'Mb/S' };
+	if (bits >= 1e3) return { v: (bits / 1e3).toFixed(0), u: 'Kb/S' };
+	return { v: bits.toFixed(0), u: 'b/S' };
 }
 
 function fmtClientRate(bps) {
