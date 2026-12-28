@@ -509,27 +509,27 @@ function rateTierOf(bits) {
 
 function fmtRateAtTier(bits, tier) {
 	if (tier === 2)
-		return { v: (bits / 1e9).toFixed(2), u: 'Gb/S' };
+		return { v: (bits / 1e9).toFixed(2), u: 'Gbps' };
 	if (tier === 1) {
 		var mb = (bits / 1e6).toFixed(1);
 		if (mb.slice(-2) === '.0') mb = mb.slice(0, -2);
-		return { v: mb, u: 'Mb/S' };
+		return { v: mb, u: 'Mbps' };
 	}
 	var kb = Math.max(0, bits) / 1e3;
 	if (kb <= 0)
-		return { v: '0', u: 'Kb/S' };
+		return { v: '0', u: 'Kbps' };
 	if (kb < 10) {
 		var kv = kb.toFixed(1);
 		if (kv.slice(-2) === '.0') kv = kv.slice(0, -2);
-		return { v: kv, u: 'Kb/S' };
+		return { v: kv, u: 'Kbps' };
 	}
-	return { v: Math.min(999, Math.round(kb)).toFixed(0), u: 'Kb/S' };
+	return { v: Math.min(999, Math.round(kb)).toFixed(0), u: 'Kbps' };
 }
 
 /* `key` enables per-slot hysteresis: upgrade immediately, downgrade only
  * after two consecutive samples below 0.9x of the current tier threshold.
  * An extreme drop (< 0.1x threshold) downgrades immediately to avoid
- * displaying values such as "0.00 Gb/S". */
+ * displaying values such as "0.00 Gbps". */
 function fmtRate(bps, key) {
 	if (bps == null || isNaN(bps))
 		return { v: '--', u: '' };
