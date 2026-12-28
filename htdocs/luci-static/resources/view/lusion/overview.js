@@ -56,6 +56,7 @@ var UI_EN_MAP = {
 	'网络正常': 'Network up',
 	'网络未连接': 'Network disconnected',
 	'运行时间': 'Uptime',
+	'设备运行时间': 'Device uptime',
 	'运行': 'Uptime',
 	'运行 --': 'Uptime --',
 	'WAN 实际接收速率': 'WAN actual RX rate',
@@ -1640,7 +1641,7 @@ function heroHtml(d, accessHost) {
 		'<div class="ls-hero-meta">' +
 		statusPill +
 		'<div class="ls-hero-item ls-hero-access" title="访问地址：' + esc(accessHost || '--') + '"><span class="ls-ico">' + ICON.link + '</span><div><div class="ls-hero-k">访问地址</div><div class="ls-hero-v">' + esc(accessHost || '--') + '</div></div></div>' +
-		'<div class="ls-hero-item" title="运行时间"><span class="ls-ico">' + ICON.clock + '</span><div><div class="ls-hero-k">运行</div><div class="ls-hero-v">' + esc(fmtUptime(d.info && d.info.uptime)) + '</div></div></div>' +
+		'<div class="ls-hero-item ls-hero-uptime" title="设备运行时间"><span class="ls-ico">' + ICON.clock + '</span><div><div class="ls-hero-k"><span class="ls-hero-k-desktop">运行</span><span class="ls-hero-k-mobile">设备运行时间</span></div><div class="ls-hero-v">' + esc(fmtUptime(d.info && d.info.uptime)) + '</div></div></div>' +
 		'</div></section>';
 }
 

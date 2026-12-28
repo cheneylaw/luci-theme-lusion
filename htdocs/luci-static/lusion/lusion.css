@@ -1054,6 +1054,7 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 .ls-hero-item .ls-ico { width: 18px; height: 18px; color: var(--ls-text-3); }
 .ls-hero-item .ls-hero-k { font-size: 11px; color: var(--ls-text-3); line-height: 1.2; }
 .ls-hero-item .ls-hero-v { font-size: 13.5px; font-weight: 700; color: var(--ls-text); line-height: 1.3; white-space: nowrap; }
+.ls-hero-k-mobile { display: none; }
 .ls-hero-access { flex: 0 1 auto; min-width: 0; }
 .ls-hero-access > div { min-width: 0; }
 .ls-hero-access .ls-hero-v { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -2472,7 +2473,46 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 
 @media (max-width: 520px) {
 	.ls-pon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-	.ls-hero-meta .ls-hero-item:nth-child(n+3) { display: none; }
+
+	/* Hero on phones: status + access address on row 1, device uptime on row 2. */
+	.ls-hero-meta {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 10px 12px;
+		justify-content: normal;
+	}
+	.ls-hero-meta > .ls-pill { grid-column: 1; grid-row: 1; justify-self: start; }
+	.ls-hero-access { grid-column: 2; grid-row: 1; justify-self: end; text-align: right; }
+	.ls-hero-uptime {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding-top: 10px;
+		border-top: 1px solid var(--ls-line);
+	}
+	.ls-hero-uptime .ls-ico {
+		display: inline-flex;
+		width: 16px;
+		height: 16px;
+		flex: none;
+		color: var(--ls-accent-ink);
+	}
+	.ls-hero-uptime > div {
+		flex: 1 1 auto;
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 10px;
+		min-width: 0;
+	}
+	.ls-hero-uptime .ls-hero-k { font-size: 12px; font-weight: 600; color: var(--ls-text-2); }
+	.ls-hero-uptime .ls-hero-v { font-size: 13.5px; font-weight: 700; color: var(--ls-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.ls-hero-k-desktop { display: none; }
+	.ls-hero-k-mobile { display: inline; }
+
 	.ls-login-card { padding: 22px 18px 20px; border-radius: 20px; }
 }
 
