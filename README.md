@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.2.22**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.2.23**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -92,13 +92,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.2.22-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.2.23-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.22-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.2.23-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.2.22.tar.gz -C /
+tar -xzf lusion-files-v0.2.23.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload; /etc/init.d/uhttpd restart
 ```
@@ -239,7 +239,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 更新记录
 
-> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.22**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
+> 说明：v0.1.4 – v0.1.15 为早期每次小改动递增的迭代记录，v0.1.3 曾作为收敛版本；当前版本为 **v0.2.23**，后续版本号统一使用 `x.y.z` 格式，不再追加 `-rN` 后缀，以免 ZWRT / OpenWrt 固件编译时包版本解析异常。以下历史改动均包含在当前版本中。
 
 ### 开发迭代记录（已合入 v0.1.3）
 
@@ -305,10 +305,13 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 - PON 光模块卡片信号条改为递增柱状 5 格，并按收光功率区间修正档位（-18.9 dBm 显示满格 5 格）
 - 顶栏「刷新」等指示器按钮由 34px 圆形改为圆角矩形胶囊按钮，文字不再溢出
 
-### 未发布
+### v0.2.23
 - 新增：首页 Hero 副标题显示 Linux 内核版本（复用现有 `system board` 的 `kernel` 字段，不新增接口请求）；PC 端在完整固件信息后追加 `· [终端图标] Linux 7.3.10`，窄屏时固件信息省略但内核版本保持可见
 - 优化：移动端（≤520px）Hero 副标题精简为单行 `ZWRT · [终端图标] Linux 7.3.10`，不再显示原固件版本信息，避免单行省略截断且不增加卡片高度；日间 / 夜间模式与各主题色调下图标均跟随主色
 - 优化：首页「PON 光模块」卡片的注册状态胶囊移到卡片右侧工具区，与「上网信息」PPPoE 胶囊、WiFi 状态胶囊和「客户端」在线统计统一右对齐，移动端折叠卡片时不再一左一右错位
+- 修复：保留配置升级固件后主题版本停留在旧版的问题——sysupgrade 保留名单仅保留 `/etc/config/lusion` 与 `/etc/lusion/`，不再保留会随固件 / 主题包更新的主题静态文件、模板、脚本与 rpcd 后端，避免旧文件覆盖新版本
+- 修复：保留配置升级固件后自定义 Lusion 壁纸丢失的问题——额外保留 `/www/luci-static/lusion/background/` 壁纸目录，其余主题文件继续随包更新
+- 版本号：`0.2.23`（APK 包文件名按 OpenWrt 包规范为 `0.2.23-r1`）
 
 ### v0.2.22
 - 新增：移动端（≤520px）首页 Hero 顶部新增「设备运行时间」独立一行——第一行保留网络状态与访问地址，第二行左侧显示时钟图标与「设备运行时间」，右侧显示时长（复用 `system.info.uptime` 与现有格式化逻辑，随首页轮询刷新，不新增接口请求）；桌面端与平板端布局及「运行」标签保持不变
@@ -551,8 +554,11 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ### v0.1.0
 - 首个版本：首页仪表盘、可折叠卡片、PON 光模块卡片、悬浮侧栏、移动端菜单 + 分组 dock、深浅主题、壁纸登录页、一键安装脚本
 
-## 📝 当前版本说明（v0.2.22）
+## 📝 当前版本说明（v0.2.23）
 
+- 首页 Hero 副标题显示 Linux 内核版本（PC 端跟在完整固件信息之后，移动端单行显示 `ZWRT · Linux x.y.z`），不新增接口请求；
+- 首页「PON 光模块」状态胶囊统一放到卡片右侧工具区，与「上网信息」PPPoE 胶囊、WiFi 状态胶囊和客户端在线统计右对齐；
+- 保留配置升级固件时仅保留 `/etc/config/lusion`、`/etc/lusion/` 与自定义壁纸目录 `/www/luci-static/lusion/background/`，主题文件随新版本更新，不再因旧文件残留而停留在旧版本；
 - 移动端（≤520px）首页 Hero 顶部新增「设备运行时间」一行，复用设备 uptime 数据随首页轮询刷新；
 - 顶层叶子菜单在侧栏、移动菜单面板与底部 dock 中隐藏空折叠 / 空弹层，点击直接跳转到对应页面；
 - 顶栏调色盘按钮可切换 6 套主题色调（星蓝 / 碧海 / 森绿 / 琥珀 / 绯樱 / 石墨），选择保存在浏览器 `localStorage`（键 `lusion-tone`），不修改路由器 UCI 配置；日间 / 夜间模式各自复用当前色调，登录页也会读取同一色调；
