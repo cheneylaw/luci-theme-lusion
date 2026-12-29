@@ -5062,25 +5062,25 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td:is(.cbi-section-actions, .td.cbi-section-actions)::before { display: none; }
 
 	/* Key/value tables without a header: first cell is the label, second is the value. */
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr > td,
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr > td {
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr:not(.ls-card-table-head) > td,
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr:not(.ls-card-table-head) > td {
 		display: block !important;
 		width: 100% !important;
 		padding: 2px 0 !important;
 		font-size: 13px;
 		line-height: 1.55;
 	}
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr > td:first-child,
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr > td:first-child {
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr:not(.ls-card-table-head) > td:first-child,
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr:not(.ls-card-table-head) > td:first-child {
 		margin-bottom: 3px;
 		font-size: 13px;
 		font-weight: 600;
 		color: var(--ls-text) !important;
 	}
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr > td + td,
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr > td + td { color: var(--ls-muted) !important; }
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr > td::before,
-	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr > td::before { display: none !important; content: none !important; }
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr:not(.ls-card-table-head) > td + td,
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr:not(.ls-card-table-head) > td + td { color: var(--ls-muted) !important; }
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr:not(.ls-card-table-head) > td::before,
+	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tbody > tr:not(.ls-card-table-head) > td::before { display: none !important; content: none !important; }
 
 	/* Topbar: slightly tighter on narrow phones. */
 	body.ls-body .ls-topbar { gap: 4px; padding: 10px 10px 8px; }
