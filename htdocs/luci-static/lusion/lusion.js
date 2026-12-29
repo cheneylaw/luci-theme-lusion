@@ -385,7 +385,7 @@
 			}
 			t.classList.add('ls-card-table');
 			if (headRow && !headRow.closest('thead') && !headRow.classList.contains('table-titles'))
-				headRow.classList.add('ls-card-head');
+				headRow.classList.add('ls-card-table-head');
 			if (kv)
 				t.classList.add('ls-kv-table');
 			for (var r2 = 0; r2 < bodyRows.length; r2++) {

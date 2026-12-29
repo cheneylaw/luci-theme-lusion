@@ -4963,10 +4963,10 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table colgroup,
 	body.ls-body:not(.ls-lumen) .ls-card-table thead,
 	body.ls-body:not(.ls-lumen) .ls-card-table tr.table-titles,
-	body.ls-body:not(.ls-lumen) .ls-card-table tr.ls-card-head { display: none !important; }
+	body.ls-body:not(.ls-lumen) .ls-card-table tr.ls-card-table-head { display: none !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody { display: block !important; width: 100% !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) {
 		display: block !important;
 		width: 100% !important;
 		margin: 0 0 8px !important;
@@ -4980,7 +4980,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr:last-child,
 	body.ls-body:not(.ls-lumen) .ls-card-table > tr:last-child { margin-bottom: 0 !important; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td {
 		display: grid !important;
 		grid-template-columns: 78px minmax(0, 1fr) !important;
 		align-items: center;
@@ -4998,7 +4998,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		box-sizing: border-box;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td::before,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td::before {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td::before {
 		content: attr(data-label);
 		display: block;
 		color: var(--ls-text-3);
@@ -5008,25 +5008,25 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		overflow-wrap: anywhere;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td.ls-card-stacked,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td.ls-card-stacked {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td.ls-card-stacked {
 		display: block !important;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td.ls-card-stacked::before,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td.ls-card-stacked::before {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td.ls-card-stacked::before {
 		margin-bottom: 2px;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td[data-label=""],
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td:not([data-label]),
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td[data-label=""],
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td:not([data-label]) {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td[data-label=""],
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td:not([data-label]) {
 		grid-template-columns: minmax(0, 1fr) !important;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td[data-label=""]::before,
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td:not([data-label])::before,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td[data-label=""]::before,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td:not([data-label])::before { display: none; }
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td[data-label=""]::before,
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td:not([data-label])::before { display: none; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td > *,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td > * {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td > * {
 		max-width: 100%;
 		min-width: 0;
 		white-space: normal !important;
@@ -5034,7 +5034,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		box-sizing: border-box;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td > span[style*="inline-flex"],
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td > span[style*="inline-flex"] {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td > span[style*="inline-flex"] {
 		display: flex !important;
 		flex-wrap: wrap;
 		align-items: baseline;
@@ -5049,7 +5049,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		white-space: nowrap !important;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td:is(.cbi-section-actions, .td.cbi-section-actions),
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td:is(.cbi-section-actions, .td.cbi-section-actions) {
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td:is(.cbi-section-actions, .td.cbi-section-actions) {
 		display: flex !important;
 		flex-wrap: wrap;
 		justify-content: flex-start;
@@ -5059,7 +5059,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		border-top: 1px solid var(--ls-line) !important;
 	}
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td:is(.cbi-section-actions, .td.cbi-section-actions)::before,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td:is(.cbi-section-actions, .td.cbi-section-actions)::before { display: none; }
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td:is(.cbi-section-actions, .td.cbi-section-actions)::before { display: none; }
 
 	/* Key/value tables without a header: first cell is the label, second is the value. */
 	body.ls-body:not(.ls-lumen) .ls-card-table.ls-kv-table > tr > td,
@@ -5177,12 +5177,25 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		max-width: 100%;
 		flex-wrap: wrap;
 	}
+	body.ls-body[data-page="admin-system-package-manager"] .cbi-progressbar {
+		margin-top: 3.4em;
+	}
+	body.ls-body[data-page="admin-system-package-manager"] .cbi-progressbar::before {
+		top: -3.1em;
+		width: 100%;
+		max-width: 100%;
+		white-space: normal;
+		line-height: 1.45;
+		overflow: visible;
+		text-overflow: clip;
+		box-sizing: border-box;
+	}
 }
 
 @media (max-width: 420px) {
 	body.ls-body .cbi-section { padding: 12px 11px; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td,
-	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles) > td { grid-template-columns: 68px minmax(0, 1fr); gap: 6px; }
+	body.ls-body:not(.ls-lumen) .ls-card-table > tr:not(.table-titles):not(.ls-card-table-head) > td { grid-template-columns: 68px minmax(0, 1fr); gap: 6px; }
 	body.ls-body #tabmenu .tabs, body.ls-body .tabs, body.ls-body .cbi-tabmenu { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }
 	body.ls-body .cbi-page-actions .cbi-dropdown { font-size: 12px !important; }
 	body.ls-body .cbi-page-actions :is(.btn, .cbi-button, button, input[type="button"], input[type="submit"]):not(.cbi-dropdown) {
