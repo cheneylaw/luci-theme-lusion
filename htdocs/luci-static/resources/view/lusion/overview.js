@@ -466,6 +466,7 @@ var ICON = {
 	wan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9z"/></svg>',
 	lan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M7 18v3M17 18v3M8 13.5h.01M12 13.5h.01M16 13.5h.01"/></svg>',
 	clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+	term: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9l3 3-3 3"/><path d="M12.5 15h4"/></svg>',
 	traffic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M7 15l3.5-4 3 2.5L18 8"/></svg>',
 	router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M10 16.5h.01M13 16.5h.01"/><path d="M8 10l2-2M16 10l-2-2M12 11V7"/></svg>',
 	clients: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
@@ -1625,8 +1626,13 @@ function cardOpen(name) {
 function heroHtml(d, accessHost) {
 	var board = d.board || {};
 	var title = board.hostname || 'OpenWrt';
+	var dist = (board.release && board.release.distribution) || 'OpenWrt';
 	var fw = [ board.release && board.release.distribution, board.release && board.release.version ].filter(Boolean).join(' ') || 'OpenWrt';
 	var model = board.model || '';
+	var kernel = board.kernel ? String(board.kernel).trim() : '';
+	var kernelHtml = kernel
+		? '<span class="ls-hero-kernel"><span class="ls-hero-sep" aria-hidden="true">·</span><span class="ls-hero-kico" aria-hidden="true">' + ICON.term + '</span><span class="ls-hero-kv">Linux ' + esc(kernel) + '</span></span>'
+		: '';
 	var statusPill = d.up
 		? '<span class="ls-pill ok"><i class="ls-dot"></i>网络正常</span>'
 		: '<span class="ls-pill err"><i class="ls-dot"></i>网络未连接</span>';
@@ -1636,7 +1642,11 @@ function heroHtml(d, accessHost) {
 		'<span class="ls-hero-logo">' + ICON.logo + '</span>' +
 		'<div style="min-width:0">' +
 		'<h1 title="' + esc(title + (model ? ' · ' + model : '')) + '">' + esc(title) + '</h1>' +
-		'<div class="ls-hero-sub">' + esc(fw + (model ? ' · ' + model : '') + ' · LuCI') + '</div>' +
+		'<div class="ls-hero-sub">' +
+			'<span class="ls-hero-fw">' + esc(fw + (model ? ' · ' + model : '') + ' · LuCI') + '</span>' +
+			'<span class="ls-hero-dist">' + esc(dist) + '</span>' +
+			kernelHtml +
+		'</div>' +
 		'</div></div>' +
 		'<div class="ls-hero-meta">' +
 		statusPill +

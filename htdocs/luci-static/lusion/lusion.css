@@ -1037,7 +1037,13 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 	text-overflow: ellipsis;
 	max-width: 100%;
 }
-.ls-hero-sub { color: var(--ls-text-2); font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-hero-sub { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ls-text-2); font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; }
+.ls-hero-fw { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-hero-dist { display: none; font-weight: 500; letter-spacing: .1px; }
+.ls-hero-kernel { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; font-weight: 500; }
+.ls-hero-sep { color: var(--ls-text-3); font-weight: 400; }
+.ls-hero-kico { display: inline-flex; width: 13px; height: 13px; flex: none; color: var(--ls-accent-strong-1); }
+.ls-hero-kico svg { width: 100%; height: 100%; display: block; }
 
 .ls-hero-meta {
 	display: flex;
@@ -2483,6 +2489,10 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 		justify-content: normal;
 	}
 	.ls-hero-meta > .ls-pill { grid-column: 1; grid-row: 1; justify-self: start; }
+	/* Phone hero subtitle: keep one compact line with only distro and kernel. */
+	.ls-hero-sub { gap: 6px; max-width: 100%; overflow: visible; }
+	.ls-hero-fw { display: none; }
+	.ls-hero-dist { display: inline; }
 	.ls-hero-access { grid-column: 2; grid-row: 1; justify-self: end; text-align: right; }
 	.ls-hero-uptime {
 		grid-column: 1 / -1;
