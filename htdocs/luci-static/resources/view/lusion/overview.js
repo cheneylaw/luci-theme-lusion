@@ -3668,9 +3668,8 @@ function ponBody(p, twoRow) {
 	var voltW = p.voltage == null ? 30 : Math.max(28, Math.min(100, Number(p.voltage) / 5 * 100));
 
 	return '<div class="ls-card-head">' +
-		'<div class="ls-card-title"><span class="ls-ico">' + ICON.pon + '</span>PON 光模块' +
-		'<span class="ls-pill ' + stateCls + '"' + (laserOff ? ' title="PON 光模块发射激光已关闭"' : '') + '><i class="ls-dot"></i>' + esc(stateLabel) + '</span></div>' +
-		'<div class="ls-card-tools">' + cardToggle('pon') + '</div>' +
+		'<div class="ls-card-title"><span class="ls-ico">' + ICON.pon + '</span>PON 光模块</div>' +
+		'<div class="ls-card-tools"><span class="ls-pill ' + stateCls + '"' + (laserOff ? ' title="PON 光模块发射激光已关闭"' : '') + '><i class="ls-dot"></i>' + esc(stateLabel) + '</span>' + cardToggle('pon') + '</div>' +
 		'</div>' +
 		'<div class="ls-card-body">' +
 		'<div class="ls-pon-row' + (twoRow ? ' ls-pon-two' : '') + '">' +
