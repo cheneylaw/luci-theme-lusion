@@ -81,13 +81,9 @@ fetch_str() {
 }
 
 refresh_luci() {
-	rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache /var/run/rpcd/sessions/* /tmp/luci-sessions 2>/dev/null
-	if [ -x /etc/init.d/rpcd ]; then
-		/etc/init.d/rpcd restart >/dev/null 2>&1 || /etc/init.d/rpcd reload >/dev/null 2>&1
-	fi
-	if [ -x /etc/init.d/uhttpd ]; then
-		/etc/init.d/uhttpd restart >/dev/null 2>&1 || true
-	fi
+	# Only clear LuCI caches; restarting rpcd would invalidate login sessions
+	# and can leave some firmware builds unable to log in until reboot.
+	rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
 }
 
 restore_theme() {

@@ -156,7 +156,6 @@ if [ -z "$PKG_UPGRADE" ]; then
 	[ -x /etc/uci-defaults/85_luci-theme-lusion ] && /etc/uci-defaults/85_luci-theme-lusion
 fi
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
-( sleep 2; rm -rf /var/run/rpcd/sessions/* /tmp/luci-sessions/* 2>/dev/null; /etc/init.d/rpcd restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 exit 0
 """
 
@@ -177,7 +176,6 @@ if [ "$(uci -q get luci.main.mediaurlbase)" = "/luci-static/lusion" ]; then
 fi
 uci commit luci
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
-( sleep 2; rm -rf /var/run/rpcd/sessions/* /tmp/luci-sessions/* 2>/dev/null; /etc/init.d/rpcd restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 exit 0
 """
 

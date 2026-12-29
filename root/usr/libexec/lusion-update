@@ -140,8 +140,8 @@ do_start() {
 	TARGET="$_target"
 	write_status queued queued 0 0 0 ""
 	rm -f "$PID_FILE" "${PID_FILE}.dl" 2>/dev/null
-	# Detach into a new session so an rpcd reload triggered by the package
-	# postinst cannot kill the update worker before it reports completion.
+	# Detach into a new session so request cleanup cannot kill the update
+	# worker before it reports completion.
 	if command -v setsid >/dev/null 2>&1; then
 		setsid "$SELF" worker "$_target" >/dev/null 2>&1 </dev/null &
 	else
@@ -321,7 +321,7 @@ do_worker() {
 		fail install 90 "$_b" "$TOTAL"
 	fi
 	rm -f "$PKG_FILE" "$SUMS" 2>/dev/null
-	# Postinst clears LuCI caches and reloads rpcd; do it again defensively.
+	# Postinst clears LuCI caches; do it again defensively.
 	rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
 	write_status running cleanup 96 "$_b" "$TOTAL" ""
 	if [ "$(current_version)" != "$TARGET" ]; then
