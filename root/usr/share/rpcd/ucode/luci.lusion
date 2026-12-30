@@ -4,6 +4,7 @@ import * as static_ip from '/usr/share/lusion/ucode/static_ip.uc';
 import * as device_meta from '/usr/share/lusion/ucode/device_meta.uc';
 import * as wol from '/usr/share/lusion/ucode/wol.uc';
 import * as client_limits from '/usr/share/lusion/ucode/client_limits.uc';
+import * as home_layout from '/usr/share/lusion/ucode/home_layout.uc';
 
 const methods = {
 	connections: {
@@ -82,6 +83,20 @@ const methods = {
 		args: { mac: '', iface: '' },
 		call: function(req) {
 			return wol.wake(req.args ?? {});
+		}
+	},
+
+	home_layout_get: {
+		args: {},
+		call: function() {
+			return home_layout.get();
+		}
+	},
+
+	home_layout_save: {
+		args: { order: '', widths: '' },
+		call: function(req) {
+			return home_layout.save(req.args ?? {});
 		}
 	}
 };

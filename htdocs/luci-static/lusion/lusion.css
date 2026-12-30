@@ -376,10 +376,10 @@ body.ls-body ::-webkit-scrollbar-thumb { background: var(--ls-track); border-rad
 	border-radius: 10px;
 	flex: none;
 	display: inline-flex;
-	box-shadow: 0 6px 16px rgba(var(--ls-accent-rgb), .35);
+	box-shadow: 0 3px 8px rgba(var(--ls-accent-rgb), .18);
 }
 .ls-logo svg { width: 100%; height: 100%; display: block; }
-.ls-logo.sm { width: 28px; height: 28px; border-radius: 9px; box-shadow: 0 4px 12px rgba(var(--ls-accent-rgb), .3); }
+.ls-logo.sm { width: 28px; height: 28px; border-radius: 9px; box-shadow: 0 2px 6px rgba(var(--ls-accent-rgb), .17); }
 
 .ls-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .ls-brand-title { display: flex; align-items: center; gap: 5px; min-width: 0; }
@@ -1024,7 +1024,7 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 	flex-wrap: wrap;
 }
 .ls-hero-main { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 260px; }
-.ls-hero-logo { width: 46px; height: 46px; border-radius: 14px; flex: none; box-shadow: 0 8px 20px rgba(var(--ls-accent-rgb), .35); }
+.ls-hero-logo { width: 46px; height: 46px; border-radius: 14px; flex: none; box-shadow: 0 4px 10px rgba(var(--ls-accent-rgb), .18); }
 .ls-hero-logo svg { width: 100%; height: 100%; display: block; }
 .ls-hero h1 {
 	margin: 0;
@@ -1221,6 +1221,165 @@ body.ls-menu-open .ls-mobile-panel { transform: none; opacity: 1; pointer-events
 .ls-card.collapsed .ls-card-head { padding-bottom: 14px; }
 
 .ls-card-body { padding: 4px 16px 16px; min-width: 0; }
+
+/* Home layout customization */
+.ls-hero { position: relative; }
+.ls-kpis-wrap { position: relative; }
+.ls-layout-bar {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+	min-height: 30px;
+	margin-top: -2px;
+}
+.ls-layout-bar:not(.is-editing) { display: none; }
+.ls-layout-entry {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 11px;
+	border-radius: 999px;
+	border: 1px solid var(--ls-card-border);
+	background: var(--ls-card);
+	color: var(--ls-text-2);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	box-shadow: var(--ls-shadow);
+	-webkit-backdrop-filter: blur(18px);
+	backdrop-filter: blur(18px);
+}
+.ls-layout-entry svg { width: 14px; height: 14px; flex: none; }
+.ls-layout-entry:hover { color: var(--ls-text); background: var(--ls-hover); }
+.ls-layout-bar.is-editing {
+	justify-content: flex-start;
+	flex-wrap: wrap;
+	padding: 8px 12px;
+	border-radius: 14px;
+	background: linear-gradient(135deg, var(--ls-accent-strong-1), var(--ls-accent-strong-2));
+	color: #fff;
+	box-shadow: 0 8px 20px rgba(var(--ls-accent-rgb), .24);
+}
+.ls-layout-chip {
+	font-size: 10.5px;
+	font-weight: 700;
+	padding: 3px 8px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, .2);
+	flex: none;
+}
+.ls-layout-title { font-size: 12.5px; font-weight: 700; }
+.ls-layout-hint { font-size: 11.5px; opacity: .82; }
+.ls-layout-hint-mobile { display: none; }
+.ls-layout-actions { margin-left: auto; display: flex; gap: 7px; flex: none; }
+.ls-layout-btn {
+	height: 28px;
+	padding: 0 11px;
+	border-radius: 9px;
+	border: 0;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.ls-layout-btn.ghost { background: rgba(255, 255, 255, .16); color: #fff; }
+.ls-layout-btn.primary { background: #fff; color: var(--ls-accent-strong-1); }
+.ls-layout-btn:active { transform: translateY(1px); }
+.ls-drag-handle {
+	display: none;
+	width: 22px;
+	height: 22px;
+	border-radius: 7px;
+	border: 1px dashed var(--ls-accent-strong-1);
+	background: var(--ls-active);
+	color: var(--ls-accent-strong-1);
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	cursor: grab;
+	touch-action: none;
+	flex: none;
+}
+.ls-drag-handle svg { width: 13px; height: 13px; display: block; pointer-events: none; }
+.ls-drag-handle:active { cursor: grabbing; }
+.layout-editing .ls-drag-handle { display: inline-flex; }
+.layout-editing .ls-card:not(.ls-hidden) {
+	outline: 1.5px dashed var(--ls-accent-strong-1);
+	outline-offset: -1px;
+}
+.layout-editing .ls-card-body { opacity: .66; pointer-events: none; }
+.layout-editing .ls-card-tools > :not(.ls-drag-handle) { pointer-events: none; }
+.layout-editing .ls-card.ls-dragging {
+	opacity: .22;
+	outline: 2px dashed var(--ls-accent-strong-1);
+}
+.layout-editing .ls-hero,
+.layout-editing .ls-kpis-wrap {
+	outline: 1.5px solid var(--ls-card-border);
+	outline-offset: 2px;
+	border-radius: var(--ls-radius);
+}
+.ls-lock-badge {
+	display: none;
+	position: absolute;
+	top: -11px;
+	right: 14px;
+	z-index: 3;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--ls-card-solid, var(--ls-card));
+	border: 1px solid var(--ls-card-border);
+	color: var(--ls-text-2);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.4;
+	white-space: nowrap;
+	box-shadow: var(--ls-shadow);
+}
+.ls-lock-badge svg { width: 11px; height: 11px; }
+.layout-editing .ls-lock-badge { display: inline-flex; }
+.ls-drag-ghost {
+	position: fixed;
+	z-index: 1000;
+	pointer-events: none;
+	margin: 0;
+	opacity: .97;
+	box-shadow: 0 22px 55px rgba(15, 23, 42, .25);
+	transform-origin: top left;
+	will-change: transform;
+}
+.layout-dragging,
+.layout-dragging * {
+	cursor: grabbing !important;
+	user-select: none !important;
+	-webkit-user-select: none !important;
+}
+.ls-layout-toast {
+	position: fixed;
+	left: 50%;
+	bottom: 22px;
+	transform: translate(-50%, 10px);
+	z-index: 1001;
+	opacity: 0;
+	pointer-events: none;
+	padding: 8px 14px;
+	border-radius: 999px;
+	background: rgba(22, 27, 38, .92);
+	color: #fff;
+	font-size: 12.5px;
+	line-height: 1.4;
+	box-shadow: 0 10px 24px rgba(15, 23, 42, .25);
+	transition: opacity .15s ease, transform .15s ease;
+	max-width: calc(100vw - 32px);
+	text-align: center;
+}
+.ls-layout-toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+.ls-layout-toast.is-error { background: rgba(180, 35, 24, .94); }
 
 /* Live traffic chart */
 .ls-chart { position: relative; padding-top: 4px; }
@@ -2419,6 +2578,15 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	.ls-card { border-radius: 15px; }
 	.ls-card-head { padding: 12px 13px 4px; min-height: 44px; }
 	.ls-card-body { padding: 4px 13px 13px; }
+	.ls-layout-bar { min-height: 28px; }
+	.ls-layout-entry { height: 28px; padding: 0 9px; font-size: 11.5px; }
+	.ls-layout-hint-mobile { display: block; flex: 1 1 100%; font-size: 11px; line-height: 1.4; opacity: .86; padding-left: 2px; }
+	.ls-layout-bar.is-editing { padding: 7px 9px; gap: 6px; border-radius: 12px; }
+	.ls-layout-title { font-size: 12px; }
+	.ls-layout-hint { display: none; }
+	.ls-layout-chip { font-size: 10px; padding: 2px 6px; }
+	.ls-layout-btn { height: 27px; padding: 0 9px; font-size: 11.5px; }
+	.ls-layout-toast { bottom: 84px; }
 	.ls-chart svg { height: 168px; }
 	.ls-chart-plot { margin-left: 28px; }
 	.ls-chart .ls-axis-y { width: 24px; font-size: 10px; }
@@ -2652,7 +2820,7 @@ body.ls-login-body[data-gradient="3"] .ls-login-gradient {
 	border-radius: 9px;
 	background: var(--ls-grad-strong);
 	color: #fff;
-	box-shadow: 0 6px 14px rgba(var(--ls-accent-rgb), .32), inset 0 1px 0 rgba(255, 255, 255, .35);
+	box-shadow: 0 2px 6px rgba(var(--ls-accent-rgb), .17), inset 0 1px 0 rgba(255, 255, 255, .30);
 	flex: none;
 }
 .ls-card-title .ls-ico svg { width: 100%; height: 100%; }
@@ -2974,7 +3142,7 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 	/* When the WAN info card is expanded, let the clients list stretch to fill
 	   the same row height so both cards keep matching bottom edges (e.g. after
 	   the dial-up uptime row is added). The list still scrolls internally. */
-	.ls-grid:has(> .ls-card[data-card="waninfo"]:not(.collapsed)) > .ls-card[data-card="clients"] #ls-clients-body {
+	.ls-home-grid.ls-clients-row-waninfo > .ls-card[data-card="clients"]:not(.collapsed) #ls-clients-body {
 		max-height: none;
 		flex: 1 1 0;
 		height: 0;
@@ -3376,6 +3544,83 @@ body.lang_en .ls-hw-cpu-model { overflow: hidden; text-overflow: ellipsis; }
 	body.lang_en .ls-path-branch-head .ls-path-sub { white-space: normal; overflow: visible; line-height: 1.3; }
 }
 
+/* ---------- home card width controls (layout edit mode) ---------- */
+.ls-width-ctl {
+	display: none;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 8px;
+	border: 1px solid var(--ls-line);
+	background: var(--ls-card-2);
+	flex: none;
+}
+.layout-editing .ls-card-tools > .ls-width-ctl {
+	display: inline-flex;
+	pointer-events: auto;
+}
+.layout-editing .ls-card-tools > :not(.ls-drag-handle):not(.ls-width-ctl):not(.ls-card-toggle) { display: none; }
+.ls-width-btn {
+	height: 20px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--ls-text-3);
+	font: inherit;
+	font-size: 10.5px;
+	font-weight: 700;
+	line-height: 20px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.ls-width-btn:hover { color: var(--ls-text); }
+.ls-width-btn.active { background: var(--ls-accent-strong-1); color: #fff; }
+.ls-width-btn:focus-visible { outline: 2px solid var(--ls-accent-ink); outline-offset: 1px; }
+
+@media (max-width: 1240px) {
+	.layout-editing .ls-card-tools > .ls-width-ctl { display: none; }
+}
+
+/* Cards can be resized to 4 / 8 / 12 columns on desktop. These rules adapt
+   the two data-dense cards (path + clients) to their card span, independent
+   of the viewport, and stay scoped to those cards/pages. */
+@media (min-width: 1241px) {
+	/* Network path: 8 cols = top row + branches below; 4 cols = single column. */
+	.ls-card[data-card="path"].ls-col-8 .ls-path { grid-template-columns: minmax(0, 1fr) minmax(110px, 135px) minmax(0, 1fr); }
+	.ls-card[data-card="path"].ls-col-8 .ls-path-branches { grid-column: 1 / -1; margin-top: 14px; }
+	.ls-card[data-card="path"].ls-col-8 .ls-path-branches::after { display: none; }
+	.ls-card[data-card="path"].ls-col-8 .ls-path-branches::before { left: 7px; top: 18px; bottom: 18px; }
+
+	.ls-card[data-card="path"].ls-col-4 .ls-path { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-link { flex-direction: row; flex-wrap: wrap; padding: 2px 0; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-wire { display: none; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-branches { margin-top: 2px; padding-left: 17px; gap: 8px; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-branches::before { left: 3px; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-branches::after { display: none; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-branch { grid-template-columns: minmax(0, 1fr); row-gap: 7px; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-branch::before { left: -14px; top: 24px; width: 14px; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-branch-head::after { display: none; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-solo { grid-template-columns: minmax(0, 1fr); }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-children { margin-left: 1px; padding-left: 13px; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-child { max-width: none; }
+	.ls-card[data-card="path"].ls-col-4 .ls-path-child::before { left: -15px; width: 13px; }
+
+	/* Clients: narrow (4 cols) uses the compact two-line row layout. */
+	.ls-card[data-card="clients"].ls-col-4 #ls-clients-body .ls-ct-head { display: none; }
+	.ls-card[data-card="clients"].ls-col-4 .ls-crow {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas: "dev rate" "ip conn";
+		row-gap: 4px;
+		column-gap: 8px;
+		padding: 10px 2px;
+	}
+	.ls-card[data-card="clients"].ls-col-4 .ls-crow-dev { grid-area: dev; }
+	.ls-card[data-card="clients"].ls-col-4 .ls-crow-ip { grid-area: ip; padding-left: 39px; }
+	.ls-card[data-card="clients"].ls-col-4 .ls-crow-conn { grid-area: conn; justify-self: end; }
+	.ls-card[data-card="clients"].ls-col-4 .ls-crow-rate { grid-area: rate; justify-self: end; }
+}
+
 /* ============================================================
  * Theme version updater — liquid glass dialog / mobile sheet
  * ============================================================ */
@@ -3466,7 +3711,7 @@ body.ls-upd-open { overflow: hidden !important; }
 	justify-content: center;
 	color: #fff;
 	background: var(--ls-grad-strong);
-	box-shadow: 0 8px 20px rgba(var(--ls-accent-rgb), .36), inset 0 1px 0 rgba(255, 255, 255, .35);
+	box-shadow: 0 4px 10px rgba(var(--ls-accent-rgb), .18), inset 0 1px 0 rgba(255, 255, 255, .30);
 }
 .ls-upd-icon svg { width: 22px; height: 22px; display: block; }
 .ls-upd-head-text { min-width: 0; flex: 1 1 auto; }
@@ -3968,7 +4213,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 	justify-content: center;
 	color: #fff;
 	background: var(--ls-grad-strong);
-	box-shadow: 0 8px 20px rgba(var(--ls-accent-rgb), .36), inset 0 1px 0 rgba(255, 255, 255, .35);
+	box-shadow: 0 4px 10px rgba(var(--ls-accent-rgb), .18), inset 0 1px 0 rgba(255, 255, 255, .30);
 }
 .ls-cd-icon svg { width: 23px; height: 23px; display: block; }
 .ls-cd-head-text { flex: 1 1 auto; min-width: 0; }
@@ -4393,7 +4638,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 .ls-net-edit-panel .ls-net-info .v { font-size: 11px; }
 .ls-cd-icon.is-limit {
 	background: linear-gradient(135deg, #22b8d9, var(--ls-accent));
-	box-shadow: 0 8px 20px rgba(34, 184, 217, .28), inset 0 1px 0 rgba(255, 255, 255, .35);
+	box-shadow: 0 4px 10px rgba(34, 184, 217, .18), inset 0 1px 0 rgba(255, 255, 255, .30);
 }
 .ls-net-field-label { font-size: 10px; font-weight: 700; color: var(--ls-text-3); margin: 2px 0 -5px 2px; letter-spacing: .3px; }
 .ls-net-field {
@@ -4546,6 +4791,47 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 	.ls-net-hint { font-size: 9.5px; }
 	.ls-net-chip { font-size: 9px; padding: 3px 8px; }
 	.ls-net-edit-foot .ls-cd-btn { height: 36px; padding: 0 12px; border-radius: 12px; }
+}
+
+/* ============================================================
+ * ZTE SQM tab navigation — the app's own auto-fit grid lets
+ * up to 8 tabs squeeze into ~180px columns on wide screens,
+ * which wraps titles and truncates the meta line. Use a
+ * controlled column count and graceful wrapping instead.
+ * Scoped strictly to the ZTE SQM page.
+ * ============================================================ */
+
+body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-nav {
+	grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+@media (max-width: 1279px) {
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-nav {
+		grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+	}
+}
+@media (min-width: 901px) and (max-width: 1000px) {
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-nav {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+	}
+}
+body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-tab-head {
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 2px 8px;
+}
+body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-tab-head > span {
+	white-space: nowrap;
+}
+body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-tab-head > .zsqm-text-accent {
+	margin-left: auto;
+	text-align: right;
+}
+body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-tab-meta {
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
 }
 
 /* ============================================================
@@ -5124,7 +5410,7 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 		grid-template-columns: minmax(0, 1fr) !important;
 	}
 	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-nav {
-		grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)) !important;
+		grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 	}
 	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap :is(
 		.zsqm-hero, .zsqm-card, .zsqm-tab, .zsqm-alertbar, .zsqm-feedback,
@@ -5192,6 +5478,12 @@ body.ls-cd-open, body.ls-npu-open { overflow: hidden !important; }
 	}
 }
 
+@media (max-width: 700px) {
+	body.ls-body[data-page="admin-network-zte-sqm"] .zsqm-wrap .zsqm-nav {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+	}
+}
+
 @media (max-width: 420px) {
 	body.ls-body .cbi-section { padding: 12px 11px; }
 	body.ls-body:not(.ls-lumen) .ls-card-table tbody > tr > td,
@@ -5222,4 +5514,64 @@ body.ls-body .network-status-table .ifacebox-body,
 body.ls-body .network-status-table .ifacebox-body > * {
 	min-width: 0;
 	max-width: 100%;
+}
+
+
+/* Home topbar layout entry: on both desktop and mobile the Customize layout
+   button shares the topbar row with the other buttons; the layout hint bar
+   appears on the next row only while editing. Scoped to the overview page via
+   .ls-home-topbar so other pages keep their topbar unchanged. */
+.ls-topbar.ls-home-topbar .ls-topbar-layout-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 34px;
+	min-width: 0;
+	padding: 0 12px;
+	border-radius: 999px;
+	border: 1px solid rgba(var(--ls-accent-rgb), .45);
+	background: var(--ls-glass);
+	color: var(--ls-text);
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	box-shadow: 0 0 0 2px rgba(var(--ls-accent-rgb), .10);
+	flex: none;
+	-webkit-backdrop-filter: blur(12px);
+	backdrop-filter: blur(12px);
+	transition: border-color .15s, box-shadow .15s, background .15s, color .15s, transform .15s;
+}
+.ls-topbar.ls-home-topbar .ls-topbar-layout-btn:hover {
+	border-color: rgba(var(--ls-accent-rgb), .65);
+	box-shadow: 0 0 0 2px rgba(var(--ls-accent-rgb), .14), 0 4px 14px rgba(var(--ls-accent-rgb), .14);
+}
+.ls-topbar.ls-home-topbar .ls-topbar-layout-btn svg { width: 14px; height: 14px; flex: none; }
+.ls-topbar.ls-home-topbar .ls-topbar-layout-short { display: none; }
+.ls-topbar.ls-home-topbar .ls-topbar-layout-btn.is-active {
+	background: var(--ls-accent-strong-1);
+	border-color: transparent;
+	color: #fff;
+	box-shadow: 0 4px 12px rgba(var(--ls-accent-rgb), .26);
+}
+.ls-topbar.ls-home-topbar .ls-topbar-layout-btn:active { transform: translateY(1px); }
+@media (max-width: 900px) {
+	.ls-topbar.ls-home-topbar { gap: 4px; }
+	.ls-topbar.ls-home-topbar .ls-topbar-left { gap: 4px; }
+	.ls-topbar.ls-home-topbar .ls-topbar-right { gap: 4px; }
+	.ls-topbar.ls-home-topbar .ls-menu-btn.ls-menu-replaced { display: none !important; }
+	.ls-topbar.ls-home-topbar .ls-topbar-layout-btn {
+		gap: 4px;
+		padding: 0 8px;
+		font-size: 11.5px;
+		font-weight: 700;
+	}
+	.ls-topbar.ls-home-topbar .ls-topbar-layout-btn svg { width: 12px; height: 12px; }
+	.ls-topbar.ls-home-topbar .ls-topbar-layout-full { display: none; }
+	.ls-topbar.ls-home-topbar .ls-topbar-layout-short { display: inline; }
+}
+@media (max-width: 350px) {
+	.ls-topbar.ls-home-topbar .ls-ver-mobile { display: none !important; }
 }

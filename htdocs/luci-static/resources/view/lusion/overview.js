@@ -25,8 +25,12 @@ var callStaticIpGet = rpc.declare({ object: 'luci.lusion', method: 'static_ip_ge
 var callStaticIpSave = rpc.declare({ object: 'luci.lusion', method: 'static_ip_save', params: [ 'mac', 'action', 'ip', 'name' ], expect: { '': {} } });
 var callClientLimitSettings = rpc.declare({ object: 'luci.lusion', method: 'client_limits_get', expect: { '': {} } });
 var callSetClientLimit = rpc.declare({ object: 'luci.lusion', method: 'client_limits_set', params: [ 'mac', 'upload_bytes_per_sec', 'download_bytes_per_sec', 'connections' ], expect: { '': {} } });
+var callHomeLayoutSave = rpc.declare({ object: 'luci.lusion', method: 'home_layout_save', params: [ 'order', 'widths' ], expect: { '': {} } });
 
 var CARD_KEY = 'lusion-cards-collapsed';
+var HOME_ORDER = [ 'path', 'traffic', 'resources', 'clients', 'waninfo', 'pon', 'wifi', 'ports' ];
+var HOME_WIDTHS = { path: 12, traffic: 8, resources: 4, clients: 8, waninfo: 4, pon: 8, wifi: 4, ports: 12 };
+var HOME_WIDTH_VALUES = [ 12, 8, 4 ];
 var MAX_SAMPLES = 300;      /* 300 × 3 s = 15 minutes */
 var POLL_SECONDS = 3;
 
@@ -38,6 +42,25 @@ var POLL_SECONDS = 3;
 var UI_EN = !/^zh/i.test(String(document.documentElement.getAttribute('lang') || 'zh'));
 
 var UI_EN_MAP = {
+	'自定义布局': 'Customize layout',
+	'编辑布局': 'Edit layout',
+	'拖动卡片调整顺序': 'Drag cards to reorder',
+	'顶部概览与 KPI 固定 · 拖动排序 · 点击「整行 / 宽 / 窄」切换宽度': 'Hero and KPIs are fixed · drag to reorder · click Full / Wide / Narrow to resize',
+	'拖动排序 · 松手自动保存': 'Drag to reorder · changes save on drop',
+	'整行': 'Full',
+	'宽': 'Wide',
+	'窄': 'Narrow',
+	'卡片宽度': 'Card width',
+	'占满整行': 'Full row',
+	'宽 2/3': 'Two-thirds width',
+	'窄 1/3': 'One-third width',
+	'重置默认': 'Reset default',
+	'完成': 'Done',
+	'固定': 'Pinned',
+	'拖动排序': 'Drag to reorder',
+	'确定恢复首页默认布局吗？': 'Restore the default home layout?',
+	'布局已保存': 'Layout saved',
+	'保存失败：': 'Save failed: ',
 	'网络路径': 'Network path',
 	'网关 → 本机 → 下游设备': 'Gateway → This router → Downstream devices',
 	'实时流量': 'Real-time traffic',
@@ -484,6 +507,8 @@ var ICON = {
 	wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5a13 13 0 0 1 17 0"/><path d="M6.5 12.8a8.7 8.7 0 0 1 11 0"/><path d="M9.5 16a4.2 4.2 0 0 1 5 0"/><circle cx="12" cy="19" r=".9" fill="currentColor" stroke="none"/></svg>',
 	chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
 	edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>',
+	grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
+	lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
 	close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 	copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
 	mac: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h.01M11 9h.01M15 9h.01M19 9h.01M7 15h10"/></svg>',
@@ -1289,6 +1314,12 @@ var state = {
 	deviceMeta: {},
 	clientsVisible: null,
 	detail: null,
+	homeOrder: HOME_ORDER.slice(),
+	homeWidthsRaw: {},
+	homeWidths: null,
+	homeDefaultWidths: null,
+	layoutEditing: false,
+	layoutSaving: false,
 	collapsed: (function () {
 		try {
 			var v = JSON.parse(localStorage.getItem(CARD_KEY) || '[]');
@@ -1623,6 +1654,119 @@ function cardOpen(name) {
 	return state.collapsed.indexOf(name) < 0 ? '' : ' collapsed';
 }
 
+function normalizeHomeOrder(raw) {
+	var items = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(',') : []);
+	var out = [], seen = {};
+	items.forEach(function (item) {
+		var id = String(item == null ? '' : item).trim();
+		if (HOME_ORDER.indexOf(id) >= 0 && !seen[id]) {
+			seen[id] = true;
+			out.push(id);
+		}
+	});
+	HOME_ORDER.forEach(function (id) {
+		if (!seen[id])
+			out.push(id);
+	});
+	return out;
+}
+
+function defaultHomeWidths(hasPon, hasWifi) {
+	var w = {};
+	HOME_ORDER.forEach(function (id) { w[id] = HOME_WIDTHS[id]; });
+	if (hasPon && !hasWifi)
+		w.pon = 12;
+	else if (!hasPon && hasWifi)
+		w.wifi = 12;
+	return w;
+}
+
+function parseHomeWidths(raw) {
+	var out = {};
+	if (typeof raw !== 'string')
+		return out;
+	raw.split(',').forEach(function (item) {
+		var parts = String(item || '').split(':');
+		if (parts.length !== 2)
+			return;
+		var id = parts[0].trim();
+		var n = parseInt(parts[1].trim(), 10);
+		if (HOME_ORDER.indexOf(id) >= 0 && HOME_WIDTH_VALUES.indexOf(n) >= 0)
+			out[id] = n;
+	});
+	return out;
+}
+
+function normalizeHomeWidths(raw, defaults) {
+	var base = defaults || HOME_WIDTHS;
+	var out = {};
+	HOME_ORDER.forEach(function (id) {
+		var d = Number(base[id]);
+		out[id] = HOME_WIDTH_VALUES.indexOf(d) >= 0 ? d : HOME_WIDTHS[id];
+	});
+	if (raw && typeof raw === 'object') {
+		HOME_ORDER.forEach(function (id) {
+			var n = Number(raw[id]);
+			if (HOME_WIDTH_VALUES.indexOf(n) >= 0)
+				out[id] = n;
+		});
+	}
+	return out;
+}
+
+function homeWidthsToParam(widths) {
+	var w = normalizeHomeWidths(widths);
+	return HOME_ORDER.map(function (id) { return id + ':' + w[id]; }).join(',');
+}
+
+function homeWidthClass(w) {
+	return 'ls-col-' + (HOME_WIDTH_VALUES.indexOf(Number(w)) >= 0 ? Number(w) : 8);
+}
+
+function homeWidthValue(id) {
+	var w = state.homeWidths && Number(state.homeWidths[id]);
+	return HOME_WIDTH_VALUES.indexOf(w) >= 0 ? w : (HOME_WIDTHS[id] || 8);
+}
+
+function homeWidthControl(id) {
+	var cur = homeWidthValue(id);
+	var opts = [
+		[ 12, '整行', '占满整行' ],
+		[ 8, '宽', '宽 2/3' ],
+		[ 4, '窄', '窄 1/3' ]
+	];
+	return '<div class="ls-width-ctl" role="group" aria-label="卡片宽度" title="卡片宽度" data-width-card="' + id + '">' +
+		opts.map(function (o) {
+			var active = cur === o[0];
+			return '<button type="button" class="ls-width-btn' + (active ? ' active' : '') + '" data-width-set="' + o[0] + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + o[2] + '">' + o[1] + '</button>';
+		}).join('') +
+	'</div>';
+}
+
+function dragHandle() {
+	return '<button type="button" class="ls-drag-handle" aria-label="拖动排序" title="拖动排序">' + ICON.grip + '</button>';
+}
+
+function fixedBadge() {
+	return '<span class="ls-lock-badge" aria-hidden="true">' + ICON.lock + '<span>固定</span></span>';
+}
+
+function layoutBarHtml() {
+	if (state.layoutEditing) {
+		return '<div class="ls-layout-bar is-editing" id="ls-layout-bar">' +
+			'<span class="ls-layout-chip">编辑布局</span>' +
+			'<span class="ls-layout-title">拖动卡片调整顺序</span>' +
+			'<span class="ls-layout-hint">顶部概览与 KPI 固定 · 拖动排序 · 点击「整行 / 宽 / 窄」切换宽度</span>' +
+			'<span class="ls-layout-actions">' +
+				'<button type="button" class="ls-layout-btn ghost" data-layout-action="reset">重置默认</button>' +
+				'<button type="button" class="ls-layout-btn primary" data-layout-action="done">完成</button>' +
+			'</span>' +
+			'<span class="ls-layout-hint-mobile">拖动排序 · 松手自动保存</span>' +
+		'</div>';
+	}
+	return '<div class="ls-layout-bar" id="ls-layout-bar"></div>';
+}
+
 function heroHtml(d, accessHost) {
 	var board = d.board || {};
 	var title = board.hostname || 'OpenWrt';
@@ -1652,7 +1796,7 @@ function heroHtml(d, accessHost) {
 		statusPill +
 		'<div class="ls-hero-item ls-hero-access" title="访问地址：' + esc(accessHost || '--') + '"><span class="ls-ico">' + ICON.link + '</span><div><div class="ls-hero-k">访问地址</div><div class="ls-hero-v">' + esc(accessHost || '--') + '</div></div></div>' +
 		'<div class="ls-hero-item ls-hero-uptime" title="设备运行时间"><span class="ls-ico">' + ICON.clock + '</span><div><div class="ls-hero-k"><span class="ls-hero-k-desktop">运行</span><span class="ls-hero-k-mobile">设备运行时间</span></div><div class="ls-hero-v">' + esc(fmtUptime(d.info && d.info.uptime)) + '</div></div></div>' +
-		'</div></section>';
+		'</div>' + fixedBadge() + '</section>';
 }
 
 function kpiHtml(d) {
@@ -3669,7 +3813,7 @@ function ponBody(p, twoRow) {
 
 	return '<div class="ls-card-head">' +
 		'<div class="ls-card-title"><span class="ls-ico">' + ICON.pon + '</span>PON 光模块</div>' +
-		'<div class="ls-card-tools"><span class="ls-pill ' + stateCls + '"' + (laserOff ? ' title="PON 光模块发射激光已关闭"' : '') + '><i class="ls-dot"></i>' + esc(stateLabel) + '</span>' + cardToggle('pon') + '</div>' +
+		'<div class="ls-card-tools"><span class="ls-pill ' + stateCls + '"' + (laserOff ? ' title="PON 光模块发射激光已关闭"' : '') + '><i class="ls-dot"></i>' + esc(stateLabel) + '</span>' + dragHandle() + homeWidthControl('pon') + cardToggle('pon') + '</div>' +
 		'</div>' +
 		'<div class="ls-card-body">' +
 		'<div class="ls-pon-row' + (twoRow ? ' ls-pon-two' : '') + '">' +
@@ -3707,7 +3851,7 @@ function wifiBody(list) {
 	if (!info) return '';
 	return '<div class="ls-card-head">' +
 		'<div class="ls-card-title"><span class="ls-ico">' + ICON.wifi + '</span>WiFi</div>' +
-		'<div class="ls-card-tools"><span class="ls-pill ' + info.cls + '" id="ls-wifi-pill"><i class="ls-dot"></i>' + esc(info.label) + '</span>' + cardToggle('wifi') + '</div>' +
+		'<div class="ls-card-tools"><span class="ls-pill ' + info.cls + '" id="ls-wifi-pill"><i class="ls-dot"></i>' + esc(info.label) + '</span>' + dragHandle() + homeWidthControl('wifi') + cardToggle('wifi') + '</div>' +
 		'</div>' +
 		'<div class="ls-card-body" id="ls-wifi-body">' + wifiListBody(list) + '</div>';
 }
@@ -4758,7 +4902,16 @@ return view.extend({
 			uci.load('lusion').catch(function () {}),
 			collect(true),
 			loadDeviceNames()
-		]).then(function (r) { return r[1]; });
+		]).then(function (r) {
+			var raw = null, rawWidths = null;
+			try {
+				raw = uci.get('lusion', 'main', 'home_order');
+				rawWidths = uci.get('lusion', 'main', 'home_widths');
+			} catch (e) {}
+			state.homeOrder = normalizeHomeOrder(raw);
+			state.homeWidthsRaw = parseHomeWidths(rawWidths);
+			return r[1];
+		});
 	},
 
 	render: function (d) {
@@ -4772,76 +4925,78 @@ return view.extend({
 		var wifi = d.wifi || [];
 		var hasWifi = wifi.length > 0;
 		var hasPon = !!d.pon;
-		var ponCol = (hasPon && hasWifi) ? 'ls-col-8' : 'ls-col-12';
-		var wifiCol = hasPon ? 'ls-col-4' : 'ls-col-12';
+		state.homeDefaultWidths = defaultHomeWidths(hasPon, hasWifi);
+		state.homeWidths = normalizeHomeWidths(state.homeWidthsRaw, state.homeDefaultWidths);
+		var homeWidths = state.homeWidths;
 		var heroMarkup = heroHtml(d, accessHost);
 		var trafficHtml = renderChart(trafficSamples(state.range), state.range);
 		var resourcesHtml = resourcesBody(d);
 		var clientsHtml = clientsBody(d);
 		var wanHtml = wanInfoBody(d);
-		var ponHtml = hasPon ? ponBody(d.pon, !!(hasPon && hasWifi)) : '';
+		var ponHtml = hasPon ? ponBody(d.pon, homeWidths.pon !== 12) : '';
 		var wifiListHtml = hasWifi ? wifiListBody(wifi) : '';
 		var portsHtml = portList(d);
 		var pathHtmlStr = pathHtml(d);
-		root.innerHTML =
-			heroMarkup +
-			kpiHtml(d) +
-			'<section class="ls-card ls-col-12' + cardOpen('path') + '" data-card="path">' +
+		var cards = {
+			path: '<section class="ls-card ' + homeWidthClass(homeWidths.path) + cardOpen('path') + '" data-card="path">' +
 				'<div class="ls-card-head">' +
 					'<div class="ls-card-title"><span class="ls-ico">' + ICON.pulse + '</span>网络路径</div>' +
-					'<div class="ls-card-tools"><span class="ls-path-hint">网关 → 本机 → 下游设备</span>' + cardToggle('path') + '</div>' +
+					'<div class="ls-card-tools"><span class="ls-path-hint">网关 → 本机 → 下游设备</span>' + dragHandle() + homeWidthControl('path') + cardToggle('path') + '</div>' +
 				'</div>' +
 				'<div class="ls-card-body" id="ls-path-body">' + pathHtmlStr + '</div>' +
-			'</section>' +
-			'<div class="ls-grid">' +
-				'<section class="ls-card ls-col-8' + cardOpen('traffic') + '" data-card="traffic">' +
-					'<div class="ls-card-head">' +
-						'<div class="ls-card-title"><span class="ls-ico">' + ICON.traffic + '</span>实时流量</div>' +
-						'<div class="ls-card-tools">' +
-							'<div class="ls-seg" role="tablist" aria-label="时间范围">' +
-								'<button type="button" class="ls-seg-btn' + (state.range === '15m' ? ' active' : '') + '" data-range="15m">15分钟</button>' +
-								'<button type="button" class="ls-seg-btn' + (state.range === 'today' ? ' active' : '') + '" data-range="today">今日</button>' +
-								'<button type="button" class="ls-seg-btn' + (state.range === '7d' ? ' active' : '') + '" data-range="7d">7天</button>' +
-							'</div>' + cardToggle('traffic') + '</div>' +
-					'</div>' +
-					'<div class="ls-card-body" id="ls-traffic-body">' + trafficHtml + '</div>' +
-				'</section>' +
-				'<section class="ls-card ls-col-4' + cardOpen('resources') + '" data-card="resources">' +
-					'<div class="ls-card-head">' +
-						'<div class="ls-card-title"><span class="ls-ico">' + ICON.router + '</span>路由器状态</div>' +
-						'<div class="ls-card-tools">' + cardToggle('resources') + '</div>' +
-					'</div>' +
-					'<div class="ls-card-body" id="ls-resources-body">' + resourcesHtml + '</div>' +
-				'</section>' +
-			'</div>' +
-			'<div class="ls-grid">' +
-				'<section class="ls-card ls-col-8' + cardOpen('clients') + '" data-card="clients">' +
-					'<div class="ls-card-head">' +
-						'<div class="ls-card-title"><span class="ls-ico">' + ICON.clients + '</span>客户端</div>' +
-						'<div class="ls-card-tools"><span class="ls-client-stat" title="在线客户端（ARP / Wi-Fi 关联） / 客户端总数"><span class="ls-client-stat-ico">' + ICON.refresh + '</span><span id="ls-client-count">' + esc(clientStatText(d)) + '</span></span>' + cardToggle('clients') + '</div>' +
-					'</div>' +
-					'<div class="ls-card-body" id="ls-clients-body">' + clientsHtml + '</div>' +
-				'</section>' +
-				'<section class="ls-card ls-col-4' + cardOpen('waninfo') + '" data-card="waninfo">' +
-					'<div class="ls-card-head">' +
-						'<div class="ls-card-title"><span class="ls-ico">' + ICON.globe + '</span>上网信息</div>' +
-						'<div class="ls-card-tools"><span class="ls-pill ' + (d.up ? 'ok' : 'err') + '" id="ls-wan-proto"><i class="ls-dot"></i>' + esc(protoTxt) + '</span>' + cardToggle('waninfo') + '</div>' +
-					'</div>' +
-					'<div class="ls-card-body" id="ls-wan-body">' + wanHtml + '</div>' +
-				'</section>' +
-			'</div>' +
-			((hasPon || hasWifi) ?
-				'<div class="ls-grid">' +
-				'<section class="ls-card ' + ponCol + (hasPon ? '' : ' ls-hidden') + cardOpen('pon') + '" data-card="pon" id="ls-pon-card">' + ponHtml + '</section>' +
-				(hasWifi ? '<section class="ls-card ' + wifiCol + cardOpen('wifi') + '" data-card="wifi" id="ls-wifi-card">' + wifiBody(wifi) + '</section>' : '') +
-				'</div>' : '') +
-			'<section class="ls-card ls-col-12' + cardOpen('ports') + '" data-card="ports">' +
+			'</section>',
+			traffic: '<section class="ls-card ' + homeWidthClass(homeWidths.traffic) + cardOpen('traffic') + '" data-card="traffic">' +
+				'<div class="ls-card-head">' +
+					'<div class="ls-card-title"><span class="ls-ico">' + ICON.traffic + '</span>实时流量</div>' +
+					'<div class="ls-card-tools">' +
+						'<div class="ls-seg" role="tablist" aria-label="时间范围">' +
+							'<button type="button" class="ls-seg-btn' + (state.range === '15m' ? ' active' : '') + '" data-range="15m">15分钟</button>' +
+							'<button type="button" class="ls-seg-btn' + (state.range === 'today' ? ' active' : '') + '" data-range="today">今日</button>' +
+							'<button type="button" class="ls-seg-btn' + (state.range === '7d' ? ' active' : '') + '" data-range="7d">7天</button>' +
+						'</div>' + dragHandle() + homeWidthControl('traffic') + cardToggle('traffic') + '</div>' +
+				'</div>' +
+				'<div class="ls-card-body" id="ls-traffic-body">' + trafficHtml + '</div>' +
+			'</section>',
+			resources: '<section class="ls-card ' + homeWidthClass(homeWidths.resources) + cardOpen('resources') + '" data-card="resources">' +
+				'<div class="ls-card-head">' +
+					'<div class="ls-card-title"><span class="ls-ico">' + ICON.router + '</span>路由器状态</div>' +
+					'<div class="ls-card-tools">' + dragHandle() + homeWidthControl('resources') + cardToggle('resources') + '</div>' +
+				'</div>' +
+				'<div class="ls-card-body" id="ls-resources-body">' + resourcesHtml + '</div>' +
+			'</section>',
+			clients: '<section class="ls-card ' + homeWidthClass(homeWidths.clients) + cardOpen('clients') + '" data-card="clients">' +
+				'<div class="ls-card-head">' +
+					'<div class="ls-card-title"><span class="ls-ico">' + ICON.clients + '</span>客户端</div>' +
+					'<div class="ls-card-tools"><span class="ls-client-stat" title="在线客户端（ARP / Wi-Fi 关联） / 客户端总数"><span class="ls-client-stat-ico">' + ICON.refresh + '</span><span id="ls-client-count">' + esc(clientStatText(d)) + '</span></span>' + dragHandle() + homeWidthControl('clients') + cardToggle('clients') + '</div>' +
+				'</div>' +
+				'<div class="ls-card-body" id="ls-clients-body">' + clientsHtml + '</div>' +
+			'</section>',
+			waninfo: '<section class="ls-card ' + homeWidthClass(homeWidths.waninfo) + cardOpen('waninfo') + '" data-card="waninfo">' +
+				'<div class="ls-card-head">' +
+					'<div class="ls-card-title"><span class="ls-ico">' + ICON.globe + '</span>上网信息</div>' +
+					'<div class="ls-card-tools"><span class="ls-pill ' + (d.up ? 'ok' : 'err') + '" id="ls-wan-proto"><i class="ls-dot"></i>' + esc(protoTxt) + '</span>' + dragHandle() + homeWidthControl('waninfo') + cardToggle('waninfo') + '</div>' +
+				'</div>' +
+				'<div class="ls-card-body" id="ls-wan-body">' + wanHtml + '</div>' +
+			'</section>',
+			pon: '<section class="ls-card ' + homeWidthClass(homeWidths.pon) + (hasPon ? '' : ' ls-hidden') + cardOpen('pon') + '" data-card="pon" id="ls-pon-card">' + ponHtml + '</section>',
+			wifi: '<section class="ls-card ' + homeWidthClass(homeWidths.wifi) + (hasWifi ? '' : ' ls-hidden') + cardOpen('wifi') + '" data-card="wifi" id="ls-wifi-card">' + (hasWifi ? wifiBody(wifi) : '') + '</section>',
+			ports: '<section class="ls-card ' + homeWidthClass(homeWidths.ports) + cardOpen('ports') + '" data-card="ports">' +
 				'<div class="ls-card-head">' +
 					'<div class="ls-card-title"><span class="ls-ico">' + ICON.ports + '</span>物理接口</div>' +
-					'<div class="ls-card-tools">' + cardToggle('ports') + '</div>' +
+					'<div class="ls-card-tools">' + dragHandle() + homeWidthControl('ports') + cardToggle('ports') + '</div>' +
 				'</div>' +
 				'<div class="ls-card-body" id="ls-ports-body">' + portsHtml + '</div>' +
-			'</section>';
+			'</section>'
+		};
+		var gridHtml = normalizeHomeOrder(state.homeOrder).map(function (id) {
+			return cards[id] || '';
+		}).join('');
+		root.innerHTML =
+			layoutBarHtml() +
+			heroMarkup +
+			'<div class="ls-kpis-wrap">' + kpiHtml(d) + fixedBadge() + '</div>' +
+			'<div class="ls-grid ls-home-grid" id="ls-home-grid">' + gridHtml + '</div>' +
+			'<div class="ls-layout-toast" id="ls-layout-toast" role="status" aria-live="polite"></div>';
 
 		var heroEl = root.querySelector('.ls-hero');
 		if (heroEl) heroEl._lsHtml = heroMarkup;
@@ -4857,6 +5012,433 @@ return view.extend({
 		}
 		if (hasPon) seedHtmlCache(root, 'ls-pon-card', ponHtml);
 		if (hasWifi) seedHtmlCache(root, 'ls-wifi-body', wifiListHtml);
+		syncClientsRowFill();
+
+		/* ---------- home layout editing ---------- */
+		var layoutToastTimer = null;
+		var layoutDrag = null;
+
+		function layoutGrid() {
+			return root.querySelector('#ls-home-grid');
+		}
+
+		function cardOrderFromDom() {
+			var grid = layoutGrid();
+			var ids = [];
+			if (grid) {
+				for (var i = 0; i < grid.children.length; i++) {
+					var el = grid.children[i];
+					if (el.classList && el.classList.contains('ls-card')) {
+						var id = el.getAttribute('data-card');
+						if (id) ids.push(id);
+					}
+				}
+			}
+			return normalizeHomeOrder(ids);
+		}
+
+		function syncClientsRowFill() {
+			var grid = layoutGrid();
+			if (!grid) return;
+			var row = 0, used = 12;
+			var clientsRow = null, wanRow = null;
+			for (var i = 0; i < grid.children.length; i++) {
+				var el = grid.children[i];
+				if (!el.classList || !el.classList.contains('ls-card') || el.classList.contains('ls-hidden'))
+					continue;
+				var span = 12;
+				for (var c = 0; c < el.classList.length; c++) {
+					var m = /^ls-col-(\d+)$/.exec(el.classList[c]);
+					if (m) {
+						span = parseInt(m[1], 10);
+						break;
+					}
+				}
+				if (used + span > 12) {
+					row++;
+					used = 0;
+				}
+				var id = el.getAttribute('data-card');
+				if (id === 'clients')
+					clientsRow = row;
+				else if (id === 'waninfo' && !el.classList.contains('collapsed'))
+					wanRow = row;
+				used += span;
+			}
+			grid.classList.toggle('ls-clients-row-waninfo', clientsRow !== null && clientsRow === wanRow);
+		}
+
+		function applyHomeOrderToDom(order) {
+			var grid = layoutGrid();
+			if (!grid) return;
+			var byId = {};
+			for (var i = 0; i < grid.children.length; i++) {
+				var el = grid.children[i];
+				var id = el.getAttribute && el.getAttribute('data-card');
+				if (id) byId[id] = el;
+			}
+			var frag = document.createDocumentFragment();
+			normalizeHomeOrder(order).forEach(function (id) {
+				if (byId[id]) {
+					frag.appendChild(byId[id]);
+					delete byId[id];
+				}
+			});
+			Object.keys(byId).forEach(function (id) {
+				frag.appendChild(byId[id]);
+			});
+			grid.appendChild(frag);
+			syncClientsRowFill();
+		}
+
+		function syncWidthControls(card, id) {
+			var ctl = card && card.querySelector ? card.querySelector('.ls-width-ctl[data-width-card="' + id + '"]') : null;
+			if (!ctl) return;
+			var cur = homeWidthValue(id);
+			var btns = ctl.querySelectorAll('[data-width-set]');
+			for (var i = 0; i < btns.length; i++) {
+				var active = Number(btns[i].getAttribute('data-width-set')) === cur;
+				btns[i].classList.toggle('active', active);
+				btns[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+			}
+		}
+
+		function applyHomeWidthsToDom(widths) {
+			var grid = layoutGrid();
+			if (!grid) return;
+			state.homeWidths = normalizeHomeWidths(widths, state.homeDefaultWidths);
+			var w = state.homeWidths;
+			var cards = grid.querySelectorAll('.ls-card[data-card]');
+			for (var i = 0; i < cards.length; i++) {
+				var card = cards[i];
+				var id = card.getAttribute('data-card');
+				if (HOME_ORDER.indexOf(id) < 0) continue;
+				card.classList.remove('ls-col-4', 'ls-col-8', 'ls-col-12');
+				card.classList.add(homeWidthClass(w[id]));
+				syncWidthControls(card, id);
+			}
+			var ponCard = grid.querySelector('#ls-pon-card');
+			if (ponCard && state.d && state.d.pon) {
+				var html = ponBody(state.d.pon, w.pon !== 12);
+				if (ponCard._lsHtml !== html) {
+					ponCard.innerHTML = html;
+					ponCard._lsHtml = html;
+				}
+			}
+			syncClientsRowFill();
+		}
+
+		function applyHomeLayoutToDom(order, widths) {
+			applyHomeOrderToDom(order);
+			applyHomeWidthsToDom(widths);
+		}
+
+		function showLayoutToast(msg, isError) {
+			var el = root.querySelector('#ls-layout-toast');
+			if (!el) return;
+			el.textContent = msg;
+			el.classList.toggle('is-error', !!isError);
+			el.classList.add('is-show');
+			if (layoutToastTimer) clearTimeout(layoutToastTimer);
+			layoutToastTimer = setTimeout(function () {
+				el.classList.remove('is-show');
+			}, isError ? 3200 : 2000);
+		}
+
+		function cancelLayoutDrag() {
+			if (layoutDrag)
+				onLayoutDragEnd({ type: 'pointercancel' });
+		}
+
+		function syncTopbarLayoutButton() {
+			var btn = document.getElementById('ls-topbar-layout-btn');
+			if (!btn) return;
+			var on = !!state.layoutEditing;
+			btn.classList.toggle('is-active', on);
+			btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+		}
+
+		function initTopbarLayoutEntry() {
+			var topbar = document.querySelector('.ls-topbar');
+			var right = topbar && topbar.querySelector('.ls-topbar-right');
+			if (!right) return;
+			topbar.classList.add('ls-home-topbar');
+			var menu = right.querySelector('#ls-menu-btn');
+			if (menu) menu.classList.add('ls-menu-replaced');
+			var prev = right.querySelector('#ls-topbar-layout-btn');
+			if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+			var label = UI_EN ? 'Customize layout' : '自定义布局';
+			var shortLabel = UI_EN ? 'Layout' : '布局';
+			var btn = document.createElement('button');
+			btn.type = 'button';
+			btn.id = 'ls-topbar-layout-btn';
+			btn.className = 'ls-layout-entry ls-topbar-layout-btn';
+			btn.setAttribute('aria-pressed', state.layoutEditing ? 'true' : 'false');
+			btn.setAttribute('aria-label', label);
+			btn.setAttribute('title', label);
+			btn.innerHTML = ICON.grip + '<span class="ls-topbar-layout-full">' + label + '</span><span class="ls-topbar-layout-short">' + shortLabel + '</span>';
+			if (menu && menu.parentNode === right)
+				right.insertBefore(btn, menu.nextSibling);
+			else
+				right.insertBefore(btn, right.querySelector('#indicators') || null);
+			btn.addEventListener('click', function (ev) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				setLayoutEditing(!state.layoutEditing);
+			});
+			syncTopbarLayoutButton();
+		}
+
+		function setLayoutEditing(on) {
+			on = !!on;
+			if (state.layoutEditing === on) return;
+			if (!on) cancelLayoutDrag();
+			state.layoutEditing = on;
+			root.classList.toggle('layout-editing', on);
+			var bar = root.querySelector('#ls-layout-bar');
+			if (bar) {
+				var tmp = document.createElement('div');
+				tmp.innerHTML = layoutBarHtml();
+				if (tmp.firstElementChild)
+					bar.replaceWith(tmp.firstElementChild);
+			}
+			syncTopbarLayoutButton();
+			if (!on && root.isConnected)
+				refresh();
+		}
+
+		function saveHomeLayout(nextOrder, prevOrder, nextWidths, prevWidths) {
+			var clean = normalizeHomeOrder(nextOrder);
+			var prev = normalizeHomeOrder(prevOrder || state.homeOrder);
+			var nextW = normalizeHomeWidths(nextWidths || state.homeWidths, state.homeDefaultWidths);
+			var prevW = normalizeHomeWidths(prevWidths || state.homeWidths, state.homeDefaultWidths);
+			if (state.layoutSaving) return Promise.resolve();
+			state.layoutSaving = true;
+			return callHomeLayoutSave(clean.join(','), homeWidthsToParam(nextW)).then(function (res) {
+				if (!res || res.ok === false)
+					throw new Error((res && res.error) || '保存失败');
+				state.homeOrder = normalizeHomeOrder(res.order || clean);
+				var savedW = res.widths ? normalizeHomeWidths(res.widths, state.homeDefaultWidths) : nextW;
+				state.homeWidths = savedW;
+				applyHomeLayoutToDom(state.homeOrder, savedW);
+				showLayoutToast(UI_EN ? 'Layout saved' : '布局已保存');
+			}).catch(function (err) {
+				state.homeOrder = prev;
+				state.homeWidths = prevW;
+				applyHomeLayoutToDom(prev, prevW);
+				showLayoutToast((UI_EN ? 'Save failed: ' : '保存失败：') + rpcErrorMessage(err), true);
+			}).then(function () {
+				state.layoutSaving = false;
+			});
+		}
+
+		function setHomeCardWidth(id, width) {
+			width = Number(width);
+			if (state.layoutSaving || HOME_ORDER.indexOf(id) < 0 || HOME_WIDTH_VALUES.indexOf(width) < 0)
+				return;
+			var prevW = normalizeHomeWidths(state.homeWidths, state.homeDefaultWidths);
+			if (prevW[id] === width)
+				return;
+			var nextW = normalizeHomeWidths(prevW, state.homeDefaultWidths);
+			nextW[id] = width;
+			applyHomeWidthsToDom(nextW);
+			saveHomeLayout(state.homeOrder, state.homeOrder, nextW, prevW);
+		}
+
+		function resetHomeLayout() {
+			if (state.layoutSaving) return;
+			var msg = UI_EN ? 'Restore the default home layout?' : '确定恢复首页默认布局吗？';
+			if (!window.confirm(msg)) return;
+			var prevOrder = cardOrderFromDom();
+			var prevW = normalizeHomeWidths(state.homeWidths, state.homeDefaultWidths);
+			var nextW = normalizeHomeWidths(state.homeDefaultWidths, state.homeDefaultWidths);
+			applyHomeLayoutToDom(HOME_ORDER, nextW);
+			saveHomeLayout(HOME_ORDER, prevOrder, nextW, prevW);
+		}
+
+		function findLayoutDropTarget(grid, card, x, y) {
+			var cr = card.getBoundingClientRect();
+			if (x >= cr.left && x <= cr.right && y >= cr.top && y <= cr.bottom)
+				return null;
+			var el = document.elementFromPoint(x, y);
+			var target = null;
+			if (el) {
+				if (card.contains(el))
+					return null;
+				if (el.closest) {
+					var c = el.closest('.ls-card');
+					if (c && c.parentElement === grid && c !== card && !c.classList.contains('ls-hidden'))
+						target = c;
+				}
+			}
+			if (!target) {
+				var best = null, bestDist = Infinity;
+				for (var i = 0; i < grid.children.length; i++) {
+					var item = grid.children[i];
+					if (item === card || !item.classList || !item.classList.contains('ls-card') || item.classList.contains('ls-hidden'))
+						continue;
+					var r = item.getBoundingClientRect();
+					if (!r.width || !r.height) continue;
+					var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+					var dist = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+					if (dist < bestDist) {
+						bestDist = dist;
+						best = item;
+					}
+				}
+				if (!best) return null;
+				target = best;
+			}
+			var rect = target.getBoundingClientRect();
+			if (!rect.width || !rect.height) return null;
+			var cx2 = rect.left + rect.width / 2, cy2 = rect.top + rect.height / 2;
+			var dx = (x - cx2) / Math.max(1, rect.width);
+			var dy = (y - cy2) / Math.max(1, rect.height);
+			var after = Math.abs(dx) > Math.abs(dy) ? dx > 0 : dy > 0;
+			return { target: target, after: after };
+		}
+
+		function onLayoutDragMove(ev) {
+			var dg = layoutDrag;
+			if (!dg || ev.pointerId !== dg.pointerId) return;
+			if (ev.cancelable) ev.preventDefault();
+			dg.lastX = ev.clientX;
+			dg.lastY = ev.clientY;
+			dg.ghost.style.transform = 'translate3d(' + (ev.clientX - dg.startX) + 'px,' + (ev.clientY - dg.startY) + 'px,0)';
+			var info = findLayoutDropTarget(dg.grid, dg.card, ev.clientX, ev.clientY);
+			if (!info) return;
+			var target = info.target;
+			if (info.after) {
+				if (target.nextElementSibling !== dg.card) {
+					if (target.nextElementSibling)
+						dg.grid.insertBefore(dg.card, target.nextElementSibling);
+					else
+						dg.grid.appendChild(dg.card);
+				}
+			} else if (target.previousElementSibling !== dg.card) {
+				dg.grid.insertBefore(dg.card, target);
+			}
+			syncClientsRowFill();
+		}
+
+		function onLayoutDragEnd(ev) {
+			var dg = layoutDrag;
+			if (!dg) return;
+			if (ev && ev.pointerId != null && dg.pointerId != null && ev.pointerId !== dg.pointerId) return;
+			layoutDrag = null;
+			if (dg.raf) cancelAnimationFrame(dg.raf);
+			window.removeEventListener('pointermove', onLayoutDragMove, true);
+			window.removeEventListener('pointerup', onLayoutDragEnd, true);
+			window.removeEventListener('pointercancel', onLayoutDragEnd, true);
+			try { dg.handle.releasePointerCapture(dg.pointerId); } catch (e) {}
+			if (dg.ghost && dg.ghost.parentNode)
+				dg.ghost.parentNode.removeChild(dg.ghost);
+			dg.card.classList.remove('ls-dragging');
+			root.classList.remove('layout-dragging');
+			if (!root.isConnected) return;
+			if (ev && ev.type === 'pointercancel') {
+				applyHomeOrderToDom(dg.snapshot);
+				return;
+			}
+			var next = cardOrderFromDom();
+			if (next.join(',') !== dg.snapshot.join(','))
+				saveHomeLayout(next, dg.snapshot);
+		}
+
+		function startLayoutDrag(ev, handle) {
+			if (!state.layoutEditing || state.layoutSaving || layoutDrag)
+				return;
+			if (ev.pointerType === 'mouse' && ev.button !== 0)
+				return;
+			var card = handle.closest ? handle.closest('.ls-card') : null;
+			var grid = layoutGrid();
+			if (!card || !grid || card.parentElement !== grid || card.classList.contains('ls-hidden'))
+				return;
+			ev.preventDefault();
+			var rect = card.getBoundingClientRect();
+			var ghost = card.cloneNode(true);
+			ghost.removeAttribute('id');
+			var ids = ghost.querySelectorAll('[id]');
+			for (var i = 0; i < ids.length; i++)
+				ids[i].removeAttribute('id');
+			ghost.classList.remove('ls-dragging');
+			ghost.classList.add('ls-drag-ghost');
+			ghost.style.width = rect.width + 'px';
+			ghost.style.left = rect.left + 'px';
+			ghost.style.top = rect.top + 'px';
+			document.body.appendChild(ghost);
+			var startedOrder = cardOrderFromDom();
+			card.classList.add('ls-dragging');
+			root.classList.add('layout-dragging');
+			try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
+			layoutDrag = {
+				card: card,
+				ghost: ghost,
+				grid: grid,
+				handle: handle,
+				pointerId: ev.pointerId,
+				startX: ev.clientX,
+				startY: ev.clientY,
+				lastX: ev.clientX,
+				lastY: ev.clientY,
+				snapshot: startedOrder,
+				raf: 0
+			};
+			var drag = layoutDrag;
+			function tick() {
+				if (layoutDrag !== drag) return;
+				var y = drag.lastY, d = 0;
+				if (y < 70)
+					d = -Math.min(18, Math.max(6, (70 - y) / 3));
+				else if (y > window.innerHeight - 70)
+					d = Math.min(18, Math.max(6, (y - (window.innerHeight - 70)) / 3));
+				if (d) window.scrollBy(0, d);
+				drag.raf = requestAnimationFrame(tick);
+			}
+			drag.raf = requestAnimationFrame(tick);
+			window.addEventListener('pointermove', onLayoutDragMove, true);
+			window.addEventListener('pointerup', onLayoutDragEnd, true);
+			window.addEventListener('pointercancel', onLayoutDragEnd, true);
+		}
+
+		root.addEventListener('click', function (ev) {
+			var wb = ev.target && ev.target.closest ? ev.target.closest('[data-width-set]') : null;
+			if (!wb || !state.layoutEditing) return;
+			ev.preventDefault();
+			ev.stopPropagation();
+			var ctl = wb.closest('[data-width-card]');
+			var id = ctl && ctl.getAttribute('data-width-card');
+			if (id)
+				setHomeCardWidth(id, parseInt(wb.getAttribute('data-width-set'), 10));
+		});
+
+		root.addEventListener('click', function (ev) {
+			var btn = ev.target && ev.target.closest ? ev.target.closest('[data-layout-action]') : null;
+			if (!btn) return;
+			ev.preventDefault();
+			ev.stopPropagation();
+			var act = btn.getAttribute('data-layout-action');
+			if (act === 'edit') setLayoutEditing(true);
+			else if (act === 'done') setLayoutEditing(false);
+			else if (act === 'reset') resetHomeLayout();
+		});
+
+		root.addEventListener('pointerdown', function (ev) {
+			if (!state.layoutEditing) return;
+			var h = ev.target && ev.target.closest ? ev.target.closest('.ls-drag-handle') : null;
+			if (!h) return;
+			startLayoutDrag(ev, h);
+		});
+
+		document.addEventListener('keydown', function (ev) {
+			if (ev.key !== 'Escape' || !root.isConnected) return;
+			if (layoutDrag) {
+				onLayoutDragEnd({ type: 'pointercancel' });
+				return;
+			}
+			if (state.layoutEditing)
+				setLayoutEditing(false);
+		});
 
 		/* physical port hover / focus / tap info card */
 		function portFromEvent(ev) {
@@ -4963,6 +5545,7 @@ return view.extend({
 				btn.setAttribute('title', isClosed ? '展开' : '收起');
 				state.collapsed = state.collapsed.filter(function (n) { return n !== name; });
 				if (isClosed) state.collapsed.push(name);
+				syncClientsRowFill();
 				try { localStorage.setItem(CARD_KEY, JSON.stringify(state.collapsed)); } catch (e) {}
 				return;
 			}
@@ -5031,10 +5614,10 @@ return view.extend({
 			}
 
 			var ponCard = $('ls-pon-card');
-			if (ponCard) {
+			if (ponCard && !state.layoutEditing) {
 				if (next.pon) {
 					ponCard.classList.remove('ls-hidden');
-					setHtmlCached(ponCard, ponBody(next.pon, ponCard.classList.contains('ls-col-8')));
+					setHtmlCached(ponCard, ponBody(next.pon, homeWidthValue('pon') !== 12));
 				} else {
 					ponCard.classList.add('ls-hidden');
 					ponCard.innerHTML = '';
@@ -5127,6 +5710,7 @@ return view.extend({
 
 		resolveClientIcons(root);
 		startOverviewI18n();
+		initTopbarLayoutEntry();
 		return E('div', {}, [ root ]);
 	},
 
