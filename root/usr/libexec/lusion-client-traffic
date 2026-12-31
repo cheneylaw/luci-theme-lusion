@@ -83,11 +83,33 @@ function client_ip(ip) {
 		}
 	}
 	proto = $1 "|" $3
+	any_client = 0
 	for (d = 0; d <= 1; d++) {
+		valid_t[d] = 0; c_s[d] = 0; c_d[d] = 0
+	}
+	for (d = 0; d <= 1; d++) {
+		if (t_src[d] == "" || t_dst[d] == "") continue
+		valid_t[d] = 1
+		c_s[d] = client_ip(t_src[d]); c_d[d] = client_ip(t_dst[d])
+		if (c_s[d] || c_d[d]) any_client = 1
+	}
+	if (!any_client) next
+	for (d = 0; d <= 1; d++) {
+		if (!valid_t[d]) continue
 		s = t_src[d]; de = t_dst[d]
-		if (s == "" || de == "") continue
-		cs = client_ip(s); cd = client_ip(de)
-		if (!cs && !cd) continue
+		upip = ""; dnip = ""
+		if (c_s[d]) upip = s
+		if (c_d[d]) dnip = de
+		if (upip == "" && dnip == "") {
+			# Offload/NAT may replace the LAN endpoint of the reply tuple with the
+			# WAN address; attribute that direction to the client in the peer tuple.
+			o = 1 - d
+			if (valid_t[o]) {
+				if (c_s[o] && !c_d[o]) dnip = t_src[o]
+				else if (c_d[o] && !c_s[o]) upip = t_dst[o]
+			}
+		}
+		if (upip == "" && dnip == "") continue
 		key = proto "|" d "|" s "|" de "|" t_sp[d] "|" t_dp[d] "|" t_ty[d] "|" t_co[d] "|" t_id[d]
 		b = t_by[d] + 0
 		delta = 0
@@ -99,11 +121,11 @@ function client_ip(ip) {
 		}
 		cur[key] = b
 		if (delta > 0) {
-			if (cs) { d_up[s] += delta; allip[s] = 1 }
-			if (cd) { d_dn[de] += delta; allip[de] = 1 }
+			if (upip != "") { d_up[upip] += delta; allip[upip] = 1 }
+			if (dnip != "") { d_dn[dnip] += delta; allip[dnip] = 1 }
 		}
-		if (cs) allip[s] = 1
-		if (cd) allip[de] = 1
+		if (upip != "") allip[upip] = 1
+		if (dnip != "") allip[dnip] = 1
 	}
 }
 END {

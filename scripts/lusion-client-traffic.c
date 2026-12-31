@@ -297,11 +297,33 @@ static void parse_line(char *line, int64_t pts) {
         p = next;
     }
     if (!proto1 || !proto2) return;
+    int valid[2] = {0, 0}, cs[2] = {0, 0}, cd[2] = {0, 0};
+    int any_client = 0;
     for (int d = 0; d <= 1; d++) {
-        if (!t[d].src || !t[d].dst || !t[d].src[0] || !t[d].dst[0]) continue;
-        int cs = is_client_ip(t[d].src);
-        int cd = is_client_ip(t[d].dst);
-        if (!cs && !cd) continue;
+        valid[d] = t[d].src && t[d].dst && t[d].src[0] && t[d].dst[0];
+        if (!valid[d]) continue;
+        cs[d] = is_client_ip(t[d].src);
+        cd[d] = is_client_ip(t[d].dst);
+        if (cs[d] || cd[d]) any_client = 1;
+    }
+    if (!any_client) return;
+    for (int d = 0; d <= 1; d++) {
+        if (!valid[d]) continue;
+        const char *up_ip = cs[d] ? t[d].src : NULL;
+        const char *dn_ip = cd[d] ? t[d].dst : NULL;
+        if (!up_ip && !dn_ip) {
+            /* Hardware offload/NAT can replace the reply tuple's LAN endpoint
+             * with the WAN address. Attribute that reply direction to the LAN
+             * client found in the opposite tuple. */
+            int o = 1 - d;
+            if (valid[o]) {
+                if (cs[o] && !cd[o])
+                    dn_ip = t[o].src;
+                else if (cd[o] && !cs[o])
+                    up_ip = t[o].dst;
+            }
+        }
+        if (!up_ip && !dn_ip) continue;
         uint64_t h1;
         key_begin(&h1);
         char dstr[2] = { (char)('0' + d), 0 };
@@ -326,13 +348,15 @@ static void parse_line(char *line, int64_t pts) {
             delta = b;
         }
         flow_cur_set(h1, b);
-        if (cs) {
-            IPRec *rs = get_ip(t[d].src);
-            if (rs && delta > 0) rs->dup += delta;
-        }
-        if (cd) {
-            IPRec *rd = get_ip(t[d].dst);
-            if (rd && delta > 0) rd->ddn += delta;
+        if (delta > 0) {
+            if (up_ip) {
+                IPRec *rs = get_ip(up_ip);
+                if (rs) rs->dup += delta;
+            }
+            if (dn_ip) {
+                IPRec *rd = get_ip(dn_ip);
+                if (rd) rd->ddn += delta;
+            }
         }
     }
 }
