@@ -49,10 +49,14 @@
 	var TONES = [
 		{ id: 'xinglan', zh: '星蓝', en: 'Star Blue', c1: '#5b7cfa', c2: '#8b5cf6' },
 		{ id: 'bihai', zh: '碧海', en: 'Ocean', c1: '#0ea5e9', c2: '#14b8a6' },
-		{ id: 'senlv', zh: '森绿', en: 'Forest', c1: '#22c55e', c2: '#059669' },
+		{ id: 'senlv', zh: '松绿', en: 'Pine', c1: '#2eaf7d', c2: '#17876b' },
 		{ id: 'hupo', zh: '琥珀', en: 'Amber', c1: '#f59e0b', c2: '#f97316' },
 		{ id: 'feiying', zh: '绯樱', en: 'Rose', c1: '#f43f5e', c2: '#ec4899' },
-		{ id: 'shimo', zh: '石墨', en: 'Graphite', c1: '#64748b', c2: '#475569' }
+		{ id: 'shimo', zh: '石墨', en: 'Graphite', c1: '#64748b', c2: '#475569' },
+		{ id: 'ziteng', zh: '紫藤', en: 'Wisteria', c1: '#a855f7', c2: '#7c3aed' },
+		{ id: 'shanhu', zh: '珊瑚', en: 'Coral', c1: '#fb7a6a', c2: '#e85a6e' },
+		{ id: 'qingning', zh: '青柠', en: 'Lime', c1: '#7cc243', c2: '#3f9b58' },
+		{ id: 'jiaotang', zh: '焦糖', en: 'Caramel', c1: '#c98a5a', c2: '#a5683d' }
 	];
 
 	function isEn() {

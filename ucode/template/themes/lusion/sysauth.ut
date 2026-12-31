@@ -58,7 +58,7 @@
 					var r = document.documentElement;
 					r.setAttribute('data-theme', dark ? 'dark' : 'light');
 					r.setAttribute('data-darkmode', String(!!dark));
-					var tones = ['xinglan', 'bihai', 'senlv', 'hupo', 'feiying', 'shimo'];
+					var tones = ['xinglan', 'bihai', 'senlv', 'hupo', 'feiying', 'shimo', 'ziteng', 'shanhu', 'qingning', 'jiaotang'];
 					var t = localStorage.getItem('lusion-tone');
 					r.setAttribute('data-tone', tones.indexOf(t) >= 0 ? t : 'xinglan');
 				} catch (e) {}
