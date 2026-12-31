@@ -29,7 +29,6 @@
 					"get"
 				],
 				"luci.client-traffic": [
-					"snapshot",
 					"summary"
 				],
 				"luci.vantage": [
