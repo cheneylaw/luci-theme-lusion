@@ -79,6 +79,42 @@ function verify_admin(username, password) {
 	return false;
 }
 
+function get_cookie(name) {
+	let raw = getenv('HTTP_COOKIE') ?? '';
+	for (let part in split(raw, ';')) {
+		part = trim(part);
+		let eq = index(part, '=');
+		if (eq > 0 && trim(substr(part, 0, eq)) == name)
+			return trim(substr(part, eq + 1));
+	}
+	return '';
+}
+
+function verify_session(sid, token) {
+	if (!sid) {
+		sid = get_cookie('sysauth_https');
+		if (!sid)
+			sid = get_cookie('sysauth_http');
+	}
+	if (!sid || !match(sid, /^[0-9a-fA-F]{32}$/))
+		return false;
+
+	let conn = null;
+	try {
+		conn = ubus_connect();
+		if (!conn)
+			return false;
+		let sdat = conn.call('session', 'get', { ubus_rpc_session: sid });
+		let stoken = sdat?.values?.token;
+		if (type(stoken) == 'string' && length(stoken)) {
+			if (type(token) == 'string' && length(token) && token != stoken)
+				return false;
+			return true;
+		}
+	} catch (e) {}
+	return false;
+}
+
 function detect_image(data) {
 	if (type(data) != 'string' || length(data) < 12)
 		return null;
@@ -158,16 +194,24 @@ if (type(req) != 'object')
 	fail('无效的请求');
 
 let action = type(req.action) == 'string' ? trim(req.action) : '';
+let use_session = req.session == true;
 let username = type(req.username) == 'string' ? trim(req.username) : '';
 if (!length(username))
 	username = 'root';
 let password = type(req.password) == 'string' ? req.password : '';
 
-if (!length(password))
+if (use_session) {
+	let sid = type(req.session_id) == 'string' ? trim(req.session_id) : '';
+	let stoken = type(req.session_token) == 'string' ? req.session_token : '';
+	if (!verify_session(sid, stoken))
+		fail('登录状态已失效，请重新登录');
+}
+else if (!length(password)) {
 	fail('请输入管理员密码');
+}
 
 if (action == 'upload') {
-	if (!verify_admin(username, password))
+	if (!use_session && !verify_admin(username, password))
 		fail('管理员密码不正确');
 
 	if (type(req.data) != 'string' || !length(req.data))
@@ -199,7 +243,7 @@ if (action == 'upload') {
 }
 
 if (action == 'restore') {
-	if (!verify_admin(username, password))
+	if (!use_session && !verify_admin(username, password))
 		fail('管理员密码不正确');
 
 	remove_existing(null);

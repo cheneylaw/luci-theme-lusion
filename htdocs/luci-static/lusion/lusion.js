@@ -192,6 +192,416 @@
 		});
 	}
 
+	/* ---------- login background upload (authenticated pages, no password) ---------- */
+
+	function initWallpaper() {
+		var overlay = document.getElementById('ls-wp-overlay');
+		if (!overlay)
+			return;
+		var modal = document.getElementById('ls-wp-modal');
+		var form = document.getElementById('ls-wp-form');
+		var success = document.getElementById('ls-wp-success');
+		var fileInput = document.getElementById('ls-wp-file');
+		var drop = document.getElementById('ls-wp-drop');
+		var preview = document.getElementById('ls-wp-preview');
+		var shot = document.getElementById('ls-wp-shot');
+		var nameEl = document.getElementById('ls-wp-name');
+		var metaEl = document.getElementById('ls-wp-meta');
+		var msg = document.getElementById('ls-wp-msg');
+		var pickBtn = document.getElementById('ls-wp-pick');
+		var resetBtn = document.getElementById('ls-wp-reset');
+		var submitBtn = document.getElementById('ls-wp-submit');
+		var submitText = document.getElementById('ls-wp-submit-text');
+		var rechooseBtn = document.getElementById('ls-wp-rechoose');
+		var doneBtn = document.getElementById('ls-wp-done');
+		var successTitle = document.getElementById('ls-wp-success-title');
+		var successSub = document.getElementById('ls-wp-success-sub');
+		var successShot = document.getElementById('ls-wp-success-shot');
+		var thumb = document.getElementById('ls-tone-bg-thumb');
+		var entryBtn = document.getElementById('ls-tone-bg-btn');
+		var entryRow = document.querySelector('.ls-tone-bg');
+
+		if (!modal || !form || !success || !fileInput || !drop || !preview || !shot || !submitBtn)
+			return;
+
+		var MAX_BYTES = 10 * 1024 * 1024;
+		var wp = {
+			url: thumb ? (thumb.getAttribute('data-url') || '') : '',
+			title: thumb ? (thumb.getAttribute('data-title') || '') : ''
+		};
+		var selectedFile = null;
+		var previewUrl = null;
+		var busy = false;
+		var fileSeq = 0;
+
+		function setBg(el, url) {
+			if (!el)
+				return;
+			el.style.backgroundImage = url ? 'url("' + String(url).replace(/"/g, '%22') + '")' : '';
+		}
+
+		function syncThumb() {
+			if (!thumb)
+				return;
+			setBg(thumb, wp.url);
+			thumb.classList.toggle('is-empty', !wp.url);
+			if (entryBtn)
+				entryBtn.textContent = wp.url ? (isEn() ? 'Change' : '更换') : (isEn() ? 'Upload' : '上传');
+		}
+
+		function setMsg(text, type) {
+			if (!msg)
+				return;
+			if (!text) {
+				msg.hidden = true;
+				msg.textContent = '';
+				msg.className = 'ls-up-msg';
+				return;
+			}
+			msg.hidden = false;
+			msg.textContent = text;
+			msg.className = 'ls-up-msg' + (type ? ' is-' + type : '');
+		}
+
+		function revokePreview() {
+			if (previewUrl) {
+				try { URL.revokeObjectURL(previewUrl); } catch (e) {}
+				previewUrl = null;
+			}
+		}
+
+		function formatBytes(n) {
+			if (n >= 1024 * 1024)
+				return (n / (1024 * 1024)).toFixed(1) + ' MB';
+			if (n >= 1024)
+				return Math.round(n / 1024) + ' KB';
+			return n + ' B';
+		}
+
+		function renderCurrent() {
+			if (selectedFile)
+				return;
+			if (wp.url) {
+				setBg(shot, wp.url);
+				nameEl.textContent = wp.title || (isEn() ? 'Login background' : '当前登录页背景');
+				metaEl.textContent = isEn() ? 'Current' : '当前背景';
+				preview.hidden = false;
+				drop.hidden = true;
+			} else {
+				setBg(shot, '');
+				nameEl.textContent = '';
+				metaEl.textContent = '';
+				preview.hidden = true;
+				drop.hidden = false;
+			}
+			if (resetBtn)
+				resetBtn.disabled = !wp.url || busy;
+			if (submitBtn)
+				submitBtn.disabled = !selectedFile || busy;
+		}
+
+		function clearSelected() {
+			fileSeq++;
+			selectedFile = null;
+			revokePreview();
+			fileInput.value = '';
+			renderCurrent();
+		}
+
+		function resetDialog() {
+			busy = false;
+			clearSelected();
+			if (submitText)
+				submitText.textContent = isEn() ? 'Upload & apply' : '上传并应用';
+			if (resetBtn)
+				resetBtn.disabled = !wp.url;
+			if (submitBtn) {
+				submitBtn.disabled = true;
+				submitBtn.classList.remove('is-busy');
+			}
+			setMsg('');
+		}
+
+		function setSelectedFile(file) {
+			if (!file)
+				return;
+			var name = file.name || 'image';
+			var okType = /^image\/(jpeg|png|webp)$/i.test(file.type || '');
+			var okExt = /\.(jpe?g|png|webp)$/i.test(name);
+			if (!okType && !okExt) {
+				setMsg('仅支持 JPG / PNG / WebP 图片', 'error');
+				return;
+			}
+			if (file.size > MAX_BYTES) {
+				setMsg('图片过大，最大支持 10 MB', 'error');
+				return;
+			}
+			if (!file.size) {
+				setMsg('图片内容为空，请重新选择', 'error');
+				return;
+			}
+			setMsg('');
+			revokePreview();
+			selectedFile = file;
+			var seq = ++fileSeq;
+			previewUrl = URL.createObjectURL(file);
+			setBg(shot, previewUrl);
+			nameEl.textContent = name;
+			metaEl.textContent = formatBytes(file.size);
+			preview.hidden = false;
+			drop.hidden = true;
+			fileInput.value = '';
+			if (submitBtn)
+				submitBtn.disabled = false;
+			if (resetBtn)
+				resetBtn.disabled = !wp.url || busy;
+			var probe = new Image();
+			probe.onload = function () {
+				if (seq !== fileSeq || !metaEl)
+					return;
+				metaEl.textContent = probe.naturalWidth + ' × ' + probe.naturalHeight + ' · ' + formatBytes(file.size);
+			};
+			probe.src = previewUrl;
+		}
+
+		function closeTonePop() {
+			var picker = document.getElementById('ls-tone-picker');
+			if (!picker)
+				return;
+			var pop = picker.querySelector('#ls-tone-pop');
+			var toneBtn = picker.querySelector('#ls-tone-btn');
+			if (pop)
+				pop.hidden = true;
+			if (toneBtn)
+				toneBtn.setAttribute('aria-expanded', 'false');
+			picker.classList.remove('open');
+		}
+
+		function openDialog(ev) {
+			if (ev) {
+				ev.preventDefault();
+				ev.stopPropagation();
+			}
+			closeTonePop();
+			form.hidden = false;
+			success.hidden = true;
+			resetDialog();
+			syncThumb();
+			overlay.hidden = false;
+			if (modal) {
+				try { modal.focus({ preventScroll: true }); } catch (e) { modal.focus(); }
+			}
+		}
+
+		function closeDialog() {
+			if (busy)
+				return;
+			overlay.hidden = true;
+			clearSelected();
+			setMsg('');
+			if (entryBtn) {
+				try { entryBtn.focus({ preventScroll: true }); } catch (e) { entryBtn.focus(); }
+			}
+		}
+
+		function fileToBase64(file) {
+			return new Promise(function (resolve, reject) {
+				var fr = new FileReader();
+				fr.onload = function () {
+					var s = String(fr.result || '');
+					var i = s.indexOf(',');
+					resolve(i >= 0 ? s.slice(i + 1) : s);
+				};
+				fr.onerror = function () { reject(new Error('读取图片失败')); };
+				fr.readAsDataURL(file);
+			});
+		}
+
+		function postWallpaper(payload) {
+			if (payload && payload.session) {
+				payload.session_id = overlay.getAttribute('data-session') || '';
+				payload.session_token = overlay.getAttribute('data-token') || '';
+			}
+			return fetch('/cgi-bin/lusion-wallpaper', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(payload),
+				cache: 'no-store',
+				credentials: 'same-origin'
+			}).then(function (res) {
+				return res.text().then(function (txt) {
+					var data = null;
+					try { data = JSON.parse(txt); } catch (e) {}
+					if (!res.ok || !data)
+						throw new Error('请求失败（HTTP ' + res.status + '）');
+					return data;
+				});
+			}, function () {
+				throw new Error('网络请求失败，请检查路由器连接');
+			});
+		}
+
+		function showSuccess(title, sub, url) {
+			form.hidden = true;
+			success.hidden = false;
+			if (successTitle)
+				successTitle.textContent = title;
+			if (successSub)
+				successSub.textContent = sub;
+			if (successShot) {
+				setBg(successShot, url || '');
+				successShot.classList.toggle('is-empty', !url);
+			}
+			if (doneBtn)
+				doneBtn.focus();
+		}
+
+		syncThumb();
+		if (entryRow)
+			entryRow.addEventListener('click', openDialog);
+
+		overlay.addEventListener('click', function (ev) {
+			if (busy)
+				return;
+			if (ev.target === overlay || (ev.target.closest && ev.target.closest('[data-wp-close]')))
+				closeDialog();
+		});
+		document.addEventListener('keydown', function (ev) {
+			if (overlay.hidden)
+				return;
+			if (ev.key === 'Escape' && !busy)
+				closeDialog();
+		});
+
+		drop.addEventListener('click', function () { fileInput.click(); });
+		drop.addEventListener('keydown', function (ev) {
+			if (ev.key === 'Enter' || ev.key === ' ') {
+				ev.preventDefault();
+				fileInput.click();
+			}
+		});
+		if (rechooseBtn)
+			rechooseBtn.addEventListener('click', function () { fileInput.click(); });
+		if (pickBtn)
+			pickBtn.addEventListener('click', function () { fileInput.click(); });
+		fileInput.addEventListener('change', function () {
+			if (fileInput.files && fileInput.files[0])
+				setSelectedFile(fileInput.files[0]);
+		});
+
+		var dragDepth = 0;
+		modal.addEventListener('dragenter', function (ev) {
+			ev.preventDefault();
+			dragDepth++;
+			modal.classList.add('is-dragover');
+		});
+		modal.addEventListener('dragover', function (ev) {
+			ev.preventDefault();
+			if (ev.dataTransfer)
+				ev.dataTransfer.dropEffect = 'copy';
+		});
+		modal.addEventListener('dragleave', function (ev) {
+			ev.preventDefault();
+			dragDepth = Math.max(0, dragDepth - 1);
+			if (!dragDepth)
+				modal.classList.remove('is-dragover');
+		});
+		modal.addEventListener('drop', function (ev) {
+			ev.preventDefault();
+			dragDepth = 0;
+			modal.classList.remove('is-dragover');
+			if (busy)
+				return;
+			var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+			if (f)
+				setSelectedFile(f);
+		});
+
+		if (doneBtn)
+			doneBtn.addEventListener('click', closeDialog);
+
+		if (submitBtn) {
+			submitBtn.addEventListener('click', function () {
+				if (busy)
+					return;
+				if (!selectedFile) {
+					setMsg('请先选择一张图片', 'error');
+					if (drop)
+						drop.focus();
+					return;
+				}
+				var currentFile = selectedFile;
+				setMsg('');
+				busy = true;
+				submitBtn.disabled = true;
+				if (resetBtn)
+					resetBtn.disabled = true;
+				if (submitText)
+					submitText.textContent = isEn() ? 'Uploading…' : '上传中…';
+				fileToBase64(currentFile).then(function (b64) {
+					return postWallpaper({
+						action: 'upload',
+						session: true,
+						filename: currentFile.name,
+						data: b64
+					});
+				}).then(function (res) {
+					if (!res || !res.ok)
+						throw new Error((res && res.error) || '上传失败，请重试');
+					wp.url = res.url + (res.version ? '?v=' + res.version : '');
+					wp.title = res.title || currentFile.name || '登录页背景';
+					selectedFile = null;
+					revokePreview();
+					busy = false;
+					syncThumb();
+					showSuccess('背景已更新', '登录页背景已成功更换', wp.url);
+				}).catch(function (err) {
+					busy = false;
+					submitBtn.disabled = !selectedFile;
+					if (resetBtn)
+						resetBtn.disabled = !wp.url;
+					if (submitText)
+						submitText.textContent = isEn() ? 'Upload & apply' : '上传并应用';
+					setMsg((err && err.message) || '上传失败，请重试', 'error');
+				});
+			});
+		}
+
+		if (resetBtn) {
+			resetBtn.addEventListener('click', function () {
+				if (busy)
+					return;
+				if (!wp.url) {
+					setMsg('当前已经是默认背景', '');
+					return;
+				}
+				setMsg('');
+				busy = true;
+				resetBtn.disabled = true;
+				submitBtn.disabled = true;
+				postWallpaper({
+					action: 'restore',
+					session: true
+				}).then(function (res) {
+					if (!res || !res.ok)
+						throw new Error((res && res.error) || '恢复默认失败，请重试');
+					wp.url = '';
+					wp.title = '';
+					selectedFile = null;
+					revokePreview();
+					busy = false;
+					syncThumb();
+					showSuccess('已恢复默认背景', '登录页已恢复默认渐变背景', '');
+				}).catch(function (err) {
+					busy = false;
+					resetBtn.disabled = !wp.url;
+					submitBtn.disabled = !selectedFile;
+					setMsg((err && err.message) || '恢复默认失败，请重试', 'error');
+				});
+			});
+		}
+	}
+
 	function setMenuOpen(open) {
 		document.body.classList.toggle('ls-menu-open', !!open);
 		var panel = document.getElementById('ls-mobile-panel');
@@ -202,6 +612,7 @@
 	function init() {
 		applyMode(readMode());
 		initTone();
+		initWallpaper();
 
 		var modeWrap = document.getElementById('ls-mode');
 		if (modeWrap) {
