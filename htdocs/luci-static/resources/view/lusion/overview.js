@@ -19,7 +19,6 @@ var callIfaces = rpc.declare({ object: 'network.interface', method: 'dump', expe
 var callDevices = rpc.declare({ object: 'network.device', method: 'status', expect: { '': {} } });
 var callLeases = rpc.declare({ object: 'luci-rpc', method: 'getDHCPLeases', expect: { '': {} } });
 var callHostHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
-var callTraffic = rpc.declare({ object: 'luci.client-traffic', method: 'snapshot', expect: { '': {} } });
 var callWired = rpc.declare({ object: 'luci.vantage', method: 'wired', expect: { '': {} } });
 var callStaticIpGet = rpc.declare({ object: 'luci.lusion', method: 'static_ip_get', params: [ 'mac' ], expect: { '': {} } });
 var callStaticIpSave = rpc.declare({ object: 'luci.lusion', method: 'static_ip_save', params: [ 'mac', 'action', 'ip', 'name' ], expect: { '': {} } });
@@ -1418,8 +1417,7 @@ function readStaticExec(path, key) {
 
 function collect(fast) {
 	state.lastCollectAt = Date.now();
-	var hasVendorTraffic = !!(state.clientTraffic && Object.keys(state.clientTraffic).length);
-	/* Do not fetch the heavy traffic snapshots while the clients card is off-screen.
+	/* Do not run the per-client traffic helper while the clients card is off-screen.
 	   Keep the original 3 s live cadence whenever it is visible (or IO is unavailable). */
 	var skipTraffic = !!(fast || state.clientsVisible === false);
 	return Promise.all([
@@ -1440,7 +1438,10 @@ function collect(fast) {
 			});
 		}),
 		cachedCall('pon', 10000, function () { return fs.exec('/usr/libexec/lusion-pon'); }),
-		skipTraffic ? Promise.resolve(null) : callTraffic().catch(function () { return null; }),
+		/* Avoid the vendor luci.client-traffic snapshot RPC: large flowtable snapshots
+		   can crash rpcd on some targets (e.g. ZWRT/ZX279133), dropping LuCI sessions.
+		   Per-client rates come from the bundled helper below instead. */
+		Promise.resolve(null),
 		fast ? Promise.resolve(null) : cachedCall('wired', 15000, function () { return callWired(); }),
 		fast ? Promise.resolve(null) : cachedCall('usb', 15000, function () { return fs.exec('/usr/libexec/lusion-usb'); }),
 		cachedCall('wifi', 15000, function () { return fs.exec('/usr/libexec/lusion-wifi'); }),
@@ -1453,7 +1454,7 @@ function collect(fast) {
 		cachedCall('history', 30000, function () { return readText('/tmp/luci-client-history.json'); }),
 		cachedCall('arp', 10000, function () { return fs.exec('/usr/libexec/luci-arp'); }),
 		cachedCall('clients', 5000, function () { return fs.exec('/usr/libexec/lusion-clients'); }),
-		(skipTraffic || hasVendorTraffic) ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
+		skipTraffic ? Promise.resolve(null) : fs.exec('/usr/libexec/lusion-client-traffic').catch(function () { return null; }),
 		readText('/proc/net/nf_flowtable_summary'),
 		cachedCall('nss', 5000, function () { return readNssLoad(); }),
 		cachedCall('ecm', 5000, function () { return readEcmCount(); }),
