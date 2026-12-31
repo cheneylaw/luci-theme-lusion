@@ -93,13 +93,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.3.1-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.3.3-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.1-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.3-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.3.1.tar.gz -C /
+tar -xzf lusion-files-v0.3.3.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 ```
@@ -241,7 +241,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 ## 📝 当前版本说明（v0.3.3）
 
 - 重绘首页物理接口卡片图标：PON 口按光模块 / 光纤 SC 接头造型绘制，网口与 USB 口改为更易辨识的线性圆角图标，PC 与移动端样式统一；
-- 修复 SG350H 等开启硬件 offload / NAT 的设备上客户端累计下载、实时下载统计偏小或为 0 的问题：`/usr/libexec/lusion-client-traffic` 会将 NAT 回程连接流量归到对应的 LAN 客户端，aarch64 C 版与 awk 兜底版同步修复；保留 PR #15 移除厂商 `snapshot` RPC 的防崩溃改动，不重新启用该 RPC；
+- 重构客户端流量统计：`/usr/libexec/lusion-client-traffic` 优先读取内核 `/proc/net/nf_flowtable_clients` 的按 MAC 汇总数据（同时包含 IPv4 与 IPv6 流量，内核约每 3 秒持续采样），累计上传 / 下载与实时速率与系统概览同源且更新更及时；flowtable 不可用时自动回退 conntrack + IPv6 归属统计，并修复硬件 offload / NAT 下回程连接流量漏算，状态文件升级为 LCTv4 自动迁移；aarch64 C 版与 awk 兜底版同步实现；保留 PR #15 移除厂商 `snapshot` RPC 的防崩溃改动，不重新启用该 RPC；
 - 主题色调扩展至 10 套：保留星蓝、碧海、琥珀、绯樱、石墨，将原「森绿」升级为更柔和的「松绿」（`#2eaf7d → #17876b`），并新增紫藤、珊瑚、青柠、焦糖 4 套色调；原有 `lusion-tone=senlv` 本地偏好保持兼容，登录页同样读取当前色调；
 - 首页 CPU 分段条、CPU 核心占用条、内存 / 存储占用条与 NPU CPU 占用条统一接入色调变量，切换主题色调时同步变色；高占用 / 高温告警继续保留橙、红语义色；
 - 修复 SG350H 等 ZWRT / ZX279133 设备上 `luci.client-traffic snapshot` 在流表较大时导致 `rpcd` 崩溃、LuCI 掉登录的问题（合并 PR #15）：移除 `snapshot` RPC 调用与 ACL 权限，客户端流量改由主题自带的 `/usr/libexec/lusion-client-traffic` helper 提供；

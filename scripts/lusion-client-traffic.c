@@ -16,19 +16,36 @@
 #include <time.h>
 #include <unistd.h>
 #include <errno.h>
+#include <ctype.h>
 
 #define FLOW_HSIZE 131072u
 #define FLOW_MASK (FLOW_HSIZE - 1u)
 #define IP_HSIZE 4096u
 #define MAX_IP 96
+#define MAX_V6_NEIGH 512
+#define MAX_V6_PREFIX 128
+#define MAX_MAC_IP 512
 
 typedef struct { uint64_t h1, bytes; } Flow;
 typedef struct IPRec {
     char ip[MAX_IP];
     uint64_t tup, tdn, dup, ddn;
+    int absolute; /* dup/ddn hold bytes/sec from kernel flowtable */
     struct IPRec *next;
 } IPRec;
 typedef struct IPName { char ip[MAX_IP]; struct IPName *next; } IPName;
+typedef struct { uint8_t addr[16]; char ip[MAX_IP]; } V6Neigh;
+typedef struct { uint8_t net[16]; int plen; char ip[MAX_IP]; } V6Prefix;
+typedef struct { char mac[18]; char ip[MAX_IP]; } MacIp;
+typedef struct {
+    char mac[18];
+    uint64_t up, dn, tup, tdn;
+} FlowMacRec;
+typedef struct {
+    char ip[MAX_IP];
+    char mac[18];
+    uint64_t up, dn, tup, tdn;
+} FlowIpRec;
 
 static Flow flow_prev[FLOW_HSIZE];
 static Flow flow_cur[FLOW_HSIZE];
@@ -38,6 +55,16 @@ static IPRec *ip_ht[IP_HSIZE];
 static IPName *known_ht[IP_HSIZE];
 static IPRec *ip_list[4096];
 static unsigned ip_count = 0, known_count = 0;
+static V6Neigh v6_neigh[MAX_V6_NEIGH];
+static unsigned v6_neigh_n = 0;
+static V6Prefix v6_prefix[MAX_V6_PREFIX];
+static unsigned v6_prefix_n = 0;
+static MacIp mac_ip[MAX_MAC_IP];
+static unsigned mac_ip_n = 0;
+static FlowMacRec ft_mac[MAX_MAC_IP];
+static unsigned ft_mac_n = 0;
+static FlowIpRec ft_ip[1024];
+static unsigned ft_ip_n = 0;
 
 static inline uint64_t hash_update(uint64_t h, const char *s) {
     while (*s) { h ^= (unsigned char)*s++; h *= 1099511628211ULL; }
@@ -92,6 +119,220 @@ static inline int is_client_ip(const char *ip) {
         if (*p == '.' && o2 >= 16 && o2 <= 31) return 1;
     }
     return 0;
+}
+
+static int hexval(int c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    c = tolower((unsigned char)c);
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+static int parse_ipv6(const char *s, uint8_t out[16]) {
+    uint16_t w[8];
+    int nw = 0, gap = -1;
+    const char *p = s;
+    if (!p || !*p) return 0;
+    if (p[0] == ':') {
+        if (p[1] != ':') return 0;
+        gap = 0; p += 2;
+        if (!*p) { memset(out, 0, 16); return 1; }
+    }
+    while (*p) {
+        unsigned v = 0;
+        int digits = 0;
+        while (*p) {
+            int d = hexval((unsigned char)*p);
+            if (d < 0) break;
+            v = (v << 4) | (unsigned)d;
+            digits++; p++;
+            if (digits > 4) return 0;
+        }
+        if (!digits || nw >= 8) return 0;
+        w[nw++] = (uint16_t)v;
+        if (!*p) break;
+        if (*p != ':') return 0;
+        p++;
+        if (*p == ':') {
+            if (gap >= 0) return 0;
+            gap = nw; p++;
+            if (!*p) break;
+        } else if (!*p) {
+            return 0;
+        }
+    }
+    if (gap < 0) {
+        if (nw != 8) return 0;
+    } else {
+        int zeros = 8 - nw;
+        if (zeros < 1) return 0;
+        for (int i = nw - 1; i >= gap; i--) w[i + zeros] = w[i];
+        for (int i = 0; i < zeros; i++) w[gap + i] = 0;
+    }
+    for (int i = 0; i < 8; i++) {
+        out[i * 2] = (uint8_t)(w[i] >> 8);
+        out[i * 2 + 1] = (uint8_t)(w[i] & 0xff);
+    }
+    return 1;
+}
+
+static int parse_hex16(const char *h, uint8_t out[16]) {
+    memset(out, 0, 16);
+    for (int i = 0; i < 32; i++) {
+        int d = hexval((unsigned char)h[i]);
+        if (d < 0) return 0;
+        out[i / 2] = (uint8_t)((out[i / 2] << 4) | d);
+    }
+    return 1;
+}
+
+static void norm_mac(const char *in, char out[18]) {
+    char hex[13];
+    int n = 0;
+    for (const char *p = in; p && *p && n < 12; p++) {
+        if (hexval((unsigned char)*p) >= 0) {
+            hex[n++] = (char)toupper((unsigned char)*p);
+        }
+    }
+    hex[n] = 0;
+    if (n != 12) { out[0] = 0; return; }
+    snprintf(out, 18, "%c%c:%c%c:%c%c:%c%c:%c%c:%c%c",
+             hex[0], hex[1], hex[2], hex[3], hex[4], hex[5],
+             hex[6], hex[7], hex[8], hex[9], hex[10], hex[11]);
+}
+
+static void add_mac_ip(const char *mac, const char *ip) {
+    char nm[18];
+    if (!is_ipv4(ip)) return;
+    norm_mac(mac, nm);
+    if (!nm[0] || !strcmp(nm, "00:00:00:00:00:00")) return;
+    for (unsigned i = 0; i < mac_ip_n; i++) {
+        if (!strcmp(mac_ip[i].mac, nm)) return;
+    }
+    if (mac_ip_n >= MAX_MAC_IP) return;
+    memcpy(mac_ip[mac_ip_n].mac, nm, 18);
+    strncpy(mac_ip[mac_ip_n].ip, ip, MAX_IP - 1);
+    mac_ip[mac_ip_n].ip[MAX_IP - 1] = 0;
+    mac_ip_n++;
+}
+
+static const char *mac_to_ip(const char *mac) {
+    char nm[18];
+    norm_mac(mac, nm);
+    if (!nm[0]) return NULL;
+    for (unsigned i = 0; i < mac_ip_n; i++) {
+        if (!strcmp(mac_ip[i].mac, nm)) return mac_ip[i].ip;
+    }
+    return NULL;
+}
+
+static void add_v6_neigh(const uint8_t addr[16], const char *ip) {
+    for (unsigned i = 0; i < v6_neigh_n; i++) {
+        if (!memcmp(v6_neigh[i].addr, addr, 16)) return;
+    }
+    if (v6_neigh_n >= MAX_V6_NEIGH) return;
+    memcpy(v6_neigh[v6_neigh_n].addr, addr, 16);
+    strncpy(v6_neigh[v6_neigh_n].ip, ip, MAX_IP - 1);
+    v6_neigh[v6_neigh_n].ip[MAX_IP - 1] = 0;
+    v6_neigh_n++;
+}
+
+static void read_v6_neighbors(void) {
+    FILE *f = NULL;
+    int piped = 0;
+    const char *override = getenv("LUSION_V6_NEIGH_FILE");
+    if (override && *override) {
+        f = fopen(override, "r");
+    } else {
+        f = popen("ip -6 neigh show 2>/dev/null", "r");
+        piped = 1;
+    }
+    if (!f) return;
+    char line[1024];
+    while (fgets(line, sizeof(line), f)) {
+        char addr[128], mac[64];
+        if (sscanf(line, "%127s", addr) != 1) continue;
+        char *ll = strstr(line, "lladdr ");
+        if (!ll || sscanf(ll + 7, "%63s", mac) != 1) continue;
+        uint8_t a6[16];
+        if (!parse_ipv6(addr, a6)) continue;
+        const char *ip = mac_to_ip(mac);
+        if (!ip) continue;
+        add_v6_neigh(a6, ip);
+    }
+    if (piped) pclose(f); else fclose(f);
+}
+
+static const char *v6_neigh_lookup(const uint8_t addr[16]) {
+    for (unsigned i = 0; i < v6_neigh_n; i++) {
+        if (!memcmp(v6_neigh[i].addr, addr, 16)) return v6_neigh[i].ip;
+    }
+    return NULL;
+}
+
+static void add_v6_prefix(const uint8_t net[16], int plen, const char *ip) {
+    for (unsigned i = 0; i < v6_prefix_n; i++) {
+        if (v6_prefix[i].plen == plen && !memcmp(v6_prefix[i].net, net, 16)) return;
+    }
+    if (v6_prefix_n >= MAX_V6_PREFIX) return;
+    memcpy(v6_prefix[v6_prefix_n].net, net, 16);
+    v6_prefix[v6_prefix_n].plen = plen;
+    strncpy(v6_prefix[v6_prefix_n].ip, ip, MAX_IP - 1);
+    v6_prefix[v6_prefix_n].ip[MAX_IP - 1] = 0;
+    v6_prefix_n++;
+}
+
+static void read_v6_routes(void) {
+    const char *override = getenv("LUSION_V6_ROUTE_FILE");
+    const char *path = (override && *override) ? override : "/proc/net/ipv6_route";
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char line[1024];
+    while (fgets(line, sizeof(line), f)) {
+        char desth[40], plenh[16], srch[40], srcplenh[16], nhh[40];
+        char metric[24], refcnt[24], use[24], flags[24], ifname[64];
+        if (sscanf(line, "%39s %15s %39s %15s %39s %23s %23s %23s %23s %63s",
+                   desth, plenh, srch, srcplenh, nhh, metric, refcnt, use, flags, ifname) != 10)
+            continue;
+        if (strncmp(ifname, "br-", 3)) continue;
+        int plen = (int)strtol(plenh, NULL, 16);
+        if (plen <= 0 || plen >= 128) continue;
+        int all_zero = 1;
+        for (int i = 0; i < 32; i++) if (nhh[i] != '0') { all_zero = 0; break; }
+        if (all_zero) continue;
+        uint8_t net[16], nh[16];
+        if (!parse_hex16(desth, net) || !parse_hex16(nhh, nh)) continue;
+        const char *ip = v6_neigh_lookup(nh);
+        if (ip) add_v6_prefix(net, plen, ip);
+    }
+    fclose(f);
+}
+
+static const char *v6_client_key(const char *ip) {
+    uint8_t addr[16];
+    if (!parse_ipv6(ip, addr)) return NULL;
+    const char *exact = v6_neigh_lookup(addr);
+    if (exact) return exact;
+    const char *best = NULL;
+    int best_len = -1;
+    for (unsigned i = 0; i < v6_prefix_n; i++) {
+        int plen = v6_prefix[i].plen;
+        if (plen <= best_len) continue;
+        int full = plen / 8, rem = plen % 8;
+        if (full && memcmp(addr, v6_prefix[i].net, (size_t)full)) continue;
+        if (rem) {
+            uint8_t mask = (uint8_t)(0xffu << (8 - rem));
+            if ((addr[full] & mask) != (v6_prefix[i].net[full] & mask)) continue;
+        }
+        best = v6_prefix[i].ip; best_len = plen;
+    }
+    return best;
+}
+
+static const char *client_key(const char *ip, int is_v6) {
+    if (!ip || !*ip) return NULL;
+    if (is_v6) return v6_client_key(ip);
+    return is_client_ip(ip) ? ip : NULL;
 }
 
 static IPRec *get_ip(const char *ip) {
@@ -156,25 +397,137 @@ static inline Flow *flow_cur_set(uint64_t h1, uint64_t bytes) {
 }
 
 static void read_known(void) {
-    FILE *f = fopen("/tmp/dhcp.leases", "r");
-    if (f) {
-        char line[1024];
-        while (fgets(line, sizeof(line), f)) {
-            char a[64], b[64], ip[64], d[64];
-            if (sscanf(line, "%63s %63s %63s %63s", a, b, ip, d) == 4) add_known(ip);
-        }
-        fclose(f);
-    }
-    f = fopen("/proc/net/arp", "r");
+    const char *arp_path = getenv("LUSION_ARP_FILE");
+    if (!arp_path || !*arp_path) arp_path = "/proc/net/arp";
+    FILE *f = fopen(arp_path, "r");
     if (f) {
         char line[1024]; int first = 1;
         while (fgets(line, sizeof(line), f)) {
             if (first) { first = 0; continue; }
-            char ip[64];
-            if (sscanf(line, "%63s", ip) == 1) add_known(ip);
+            char ip[64], mac[64];
+            if (sscanf(line, "%63s %*s %*s %63s", ip, mac) == 2) {
+                add_known(ip);
+                add_mac_ip(mac, ip);
+            }
         }
         fclose(f);
     }
+    const char *leases_path = getenv("LUSION_DHCP_LEASES");
+    if (!leases_path || !*leases_path) leases_path = "/tmp/dhcp.leases";
+    f = fopen(leases_path, "r");
+    if (f) {
+        char line[1024];
+        while (fgets(line, sizeof(line), f)) {
+            char a[64], b[64], ip[64], d[64];
+            if (sscanf(line, "%63s %63s %63s %63s", a, b, ip, d) == 4) {
+                add_known(ip);
+                add_mac_ip(b, ip);
+            }
+        }
+        fclose(f);
+    }
+}
+
+static FlowMacRec *ft_mac_find(const char *mac) {
+    for (unsigned i = 0; i < ft_mac_n; i++)
+        if (!strcmp(ft_mac[i].mac, mac)) return &ft_mac[i];
+    return NULL;
+}
+
+/* Read the kernel flowtable per-client counters. Unlike conntrack, these
+ * figures are sampled continuously by the kernel (every interval_ms) and keep
+ * cumulative byte totals even while the LuCI page is closed. Returns the
+ * number of client entries prepared for output; 0 means the proc file is
+ * missing/not ready and the caller should fall back to conntrack. */
+static int read_flowtable(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    char line[4096];
+    int header_ok = 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (!header_ok) {
+            char *save = NULL;
+            char *tok = strtok_r(line, " \t\r\n", &save);
+            int ver = 0, src = 0, st = 0;
+            if (!tok) continue;
+            while (tok) {
+                if (!strcmp(tok, "version=1")) ver = 1;
+                else if (!strcmp(tok, "source=flowtable")) src = 1;
+                else if (!strcmp(tok, "status=ok")) st = 1;
+                tok = strtok_r(NULL, " \t\r\n", &save);
+            }
+            if (!(ver && src && st)) { fclose(f); return 0; }
+            header_ok = 1;
+            continue;
+        }
+        char mac[18] = "", ip[MAX_IP] = "", rec[16] = "";
+        uint64_t up = 0, dn = 0, tup = 0, tdn = 0;
+        char *save = NULL;
+        char *tok = strtok_r(line, " \t\r\n", &save);
+        while (tok) {
+            if (!strncmp(tok, "client_mac=", 11)) {
+                norm_mac(tok + 11, mac);
+            } else if (!strncmp(tok, "client_ip=", 10)) {
+                snprintf(ip, sizeof(ip), "%s", tok + 10);
+            } else if (!strncmp(tok, "upload_bytes_per_sec=", 21)) {
+                up = strtoull(tok + 21, NULL, 10);
+            } else if (!strncmp(tok, "download_bytes_per_sec=", 23)) {
+                dn = strtoull(tok + 23, NULL, 10);
+            } else if (!strncmp(tok, "total_upload_bytes=", 19)) {
+                tup = strtoull(tok + 19, NULL, 10);
+            } else if (!strncmp(tok, "total_download_bytes=", 21)) {
+                tdn = strtoull(tok + 21, NULL, 10);
+            } else if (!strncmp(tok, "record=", 7)) {
+                strncpy(rec, tok + 7, sizeof(rec) - 1);
+                rec[sizeof(rec) - 1] = 0;
+            }
+            tok = strtok_r(NULL, " \t\r\n", &save);
+        }
+        if (!mac[0]) continue;
+        if (!strcmp(rec, "mac")) {
+            FlowMacRec *m = ft_mac_find(mac);
+            if (!m) {
+                if (ft_mac_n >= MAX_MAC_IP) continue;
+                m = &ft_mac[ft_mac_n++];
+                memcpy(m->mac, mac, 18);
+            }
+            m->up = up; m->dn = dn; m->tup = tup; m->tdn = tdn;
+        } else if (!strcmp(rec, "ip")) {
+            if (!ip[0] || ft_ip_n >= sizeof(ft_ip) / sizeof(ft_ip[0])) continue;
+            FlowIpRec *r = &ft_ip[ft_ip_n++];
+            memset(r, 0, sizeof(*r));
+            snprintf(r->ip, sizeof(r->ip), "%s", ip);
+            memcpy(r->mac, mac, 18);
+            r->up = up; r->dn = dn; r->tup = tup; r->tdn = tdn;
+        }
+    }
+    fclose(f);
+    if (!header_ok) return 0;
+
+    unsigned out_n = 0;
+    /* Prefer the kernel's per-MAC totals (they include all IPv4/IPv6
+     * addresses of the client). Emit under the client's active IPv4 key so
+     * the existing Lusion client list lookup works unchanged. */
+    for (unsigned i = 0; i < ft_mac_n; i++) {
+        const char *mip = mac_to_ip(ft_mac[i].mac);
+        if (!mip) continue;
+        IPRec *r = get_ip(mip);
+        if (!r) continue;
+        r->tup = ft_mac[i].tup; r->tdn = ft_mac[i].tdn;
+        r->dup = ft_mac[i].up; r->ddn = ft_mac[i].dn;
+        r->absolute = 1;
+        out_n++;
+    }
+    for (unsigned i = 0; i < ft_ip_n; i++) {
+        if (ft_mac_find(ft_ip[i].mac) && mac_to_ip(ft_ip[i].mac)) continue;
+        IPRec *r = get_ip(ft_ip[i].ip);
+        if (!r) continue;
+        r->tup = ft_ip[i].tup; r->tdn = ft_ip[i].tdn;
+        r->dup = ft_ip[i].up; r->ddn = ft_ip[i].dn;
+        r->absolute = 1;
+        out_n++;
+    }
+    return (int)out_n;
 }
 
 typedef struct {
@@ -188,7 +541,8 @@ static void load_state(const char *path, int64_t *pts) {
     FILE *f = fopen(path, "rb");
     if (!f) return;
     StateHdr hdr;
-    if (fread(&hdr, sizeof(hdr), 1, f) == 1 && !memcmp(hdr.magic, "LCTv3\0\0\0", 8)) {
+    size_t got_hdr = fread(&hdr, sizeof(hdr), 1, f);
+    if (got_hdr == 1 && !memcmp(hdr.magic, "LCTv4\0\0\0", 8)) {
         *pts = (int64_t)hdr.ts;
         for (uint32_t i = 0; i < hdr.ntot; i++) {
             uint16_t len = 0; char ip[MAX_IP];
@@ -209,6 +563,24 @@ static void load_state(const char *path, int64_t *pts) {
                     flow_prev_set(arr[i].h1, arr[i].bytes);
                 free(arr);
             }
+        }
+        fclose(f);
+        return;
+    }
+    if (got_hdr == 1 && !memcmp(hdr.magic, "LCTv3\0\0\0", 8)) {
+        /* v3 state has no IPv6 flow history. Keep historical totals but
+         * drop the old flow snapshot and timestamp so the first run after
+         * upgrade only establishes a fresh baseline (no one-shot spike). */
+        for (uint32_t i = 0; i < hdr.ntot; i++) {
+            uint16_t len = 0; char ip[MAX_IP];
+            uint64_t up, dn;
+            if (fread(&len, sizeof(len), 1, f) != 1 || len >= MAX_IP) break;
+            if (fread(ip, 1, len, f) != len) break;
+            ip[len] = 0;
+            if (fread(&up, sizeof(up), 1, f) != 1) break;
+            if (fread(&dn, sizeof(dn), 1, f) != 1) break;
+            IPRec *r = get_ip(ip);
+            if (r) { r->tup = up; r->tdn = dn; }
         }
         fclose(f);
         return;
@@ -243,8 +615,7 @@ typedef struct {
 } Tuple;
 
 static void parse_line(char *line, int64_t pts) {
-    /* IPv6 flows can never map to an IPv4 LAN client; skip early. */
-    if (!strncmp(line, "ipv6 ", 5)) return;
+    int is_v6 = !strncmp(line, "ipv6 ", 5);
     char *p = line;
     const char *proto1 = NULL, *proto2 = NULL;
     int tokidx = 0;
@@ -297,30 +668,31 @@ static void parse_line(char *line, int64_t pts) {
         p = next;
     }
     if (!proto1 || !proto2) return;
-    int valid[2] = {0, 0}, cs[2] = {0, 0}, cd[2] = {0, 0};
+    int valid[2] = {0, 0};
+    const char *src_key[2] = {NULL, NULL}, *dst_key[2] = {NULL, NULL};
     int any_client = 0;
     for (int d = 0; d <= 1; d++) {
         valid[d] = t[d].src && t[d].dst && t[d].src[0] && t[d].dst[0];
         if (!valid[d]) continue;
-        cs[d] = is_client_ip(t[d].src);
-        cd[d] = is_client_ip(t[d].dst);
-        if (cs[d] || cd[d]) any_client = 1;
+        src_key[d] = client_key(t[d].src, is_v6);
+        dst_key[d] = client_key(t[d].dst, is_v6);
+        if (src_key[d] || dst_key[d]) any_client = 1;
     }
     if (!any_client) return;
     for (int d = 0; d <= 1; d++) {
         if (!valid[d]) continue;
-        const char *up_ip = cs[d] ? t[d].src : NULL;
-        const char *dn_ip = cd[d] ? t[d].dst : NULL;
+        const char *up_ip = src_key[d];
+        const char *dn_ip = dst_key[d];
         if (!up_ip && !dn_ip) {
             /* Hardware offload/NAT can replace the reply tuple's LAN endpoint
              * with the WAN address. Attribute that reply direction to the LAN
              * client found in the opposite tuple. */
             int o = 1 - d;
             if (valid[o]) {
-                if (cs[o] && !cd[o])
-                    dn_ip = t[o].src;
-                else if (cd[o] && !cs[o])
-                    up_ip = t[o].dst;
+                if (src_key[o] && !dst_key[o])
+                    dn_ip = src_key[o];
+                else if (dst_key[o] && !src_key[o])
+                    up_ip = dst_key[o];
             }
         }
         if (!up_ip && !dn_ip) continue;
@@ -361,6 +733,34 @@ static void parse_line(char *line, int64_t pts) {
     }
 }
 int main(void) {
+    const char *state = getenv("LUSION_CLIENT_TRAFFIC_STATE");
+    if (!state || !*state) state = "/tmp/lusion-client-traffic.state";
+    int64_t now = (int64_t)time(NULL);
+    const char *fake_now = getenv("LUSION_CLIENT_TRAFFIC_NOW");
+    if (fake_now && *fake_now) now = (int64_t)atoll(fake_now);
+
+    read_known();
+
+    /* Preferred source: kernel flowtable per-client accounting, the same data
+     * behind the stock Online Hosts overview. It is sampled continuously by
+     * the kernel and retains totals while no LuCI page is polling. */
+    const char *ft_path = getenv("LUSION_FLOWTABLE_CLIENTS_FILE");
+    if (!ft_path || !*ft_path) ft_path = "/proc/net/nf_flowtable_clients";
+    if (read_flowtable(ft_path) > 0) {
+        printf("{\"available\":true,\"source\":\"flowtable\",\"ts\":%lld,\"ips\":{", (long long)now);
+        int c = 0;
+        for (unsigned i = 0; i < ip_count; i++) {
+            IPRec *r = ip_list[i];
+            if (!r->absolute) continue;
+            if (r->tup < 1 && r->tdn < 1 && r->dup < 1 && r->ddn < 1) continue;
+            printf("%s\"%s\":{\"download_bytes_per_sec\":%.0f,\"upload_bytes_per_sec\":%.0f,\"total_download\":%.0f,\"total_upload\":%.0f}",
+                   c++ ? "," : "", r->ip, (double)r->ddn, (double)r->dup,
+                   (double)r->tdn, (double)r->tup);
+        }
+        printf("}}\n");
+        return 0;
+    }
+
     const char *ct = getenv("LUSION_CT_FILE");
     if (!ct || !*ct) ct = "/proc/net/nf_conntrack";
     FILE *ctf = fopen(ct, "r");
@@ -372,15 +772,10 @@ int main(void) {
         fputs("{\"available\":false,\"ips\":{}}\n", stdout);
         return 0;
     }
-    const char *state = getenv("LUSION_CLIENT_TRAFFIC_STATE");
-    if (!state || !*state) state = "/tmp/lusion-client-traffic.state";
-
-    read_known();
+    read_v6_neighbors();
+    read_v6_routes();
     int64_t pts = 0;
     load_state(state, &pts);
-    int64_t now = (int64_t)time(NULL);
-    const char *fake_now = getenv("LUSION_CLIENT_TRAFFIC_NOW");
-    if (fake_now && *fake_now) now = (int64_t)atoll(fake_now);
 
     char line[2048];
     while (fgets(line, sizeof(line), ctf)) parse_line(line, pts);
@@ -398,7 +793,7 @@ int main(void) {
     if (sf) {
         StateHdr hdr;
         memset(&hdr, 0, sizeof(hdr));
-        memcpy(hdr.magic, "LCTv3\0\0\0", 8);
+        memcpy(hdr.magic, "LCTv4\0\0\0", 8);
         hdr.ts = (uint64_t)now;
         /* reserve header, write totals and flows, then seek back to patch counts */
         fwrite(&hdr, sizeof(hdr), 1, sf);
