@@ -17,6 +17,11 @@
 #include <unistd.h>
 #include <errno.h>
 #include <ctype.h>
+#include <ifaddrs.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <net/if.h>
 
 #define FLOW_HSIZE 131072u
 #define FLOW_MASK (FLOW_HSIZE - 1u)
@@ -31,6 +36,8 @@ typedef struct IPRec {
     char ip[MAX_IP];
     uint64_t tup, tdn, dup, ddn;
     int absolute; /* dup/ddn hold bytes/sec from kernel flowtable */
+    uint64_t loc_tup, loc_tdn, loc_dup, loc_ddn;
+    int has_local; /* local router <-> LAN client conntrack traffic seen */
     struct IPRec *next;
 } IPRec;
 typedef struct IPName { char ip[MAX_IP]; struct IPName *next; } IPName;
@@ -65,6 +72,10 @@ static FlowMacRec ft_mac[MAX_MAC_IP];
 static unsigned ft_mac_n = 0;
 static FlowIpRec ft_ip[1024];
 static unsigned ft_ip_n = 0;
+static char local_ips[64][MAX_IP];
+static unsigned local_ip_n = 0;
+static int local_mode = 0;
+static int64_t local_dt = 1;
 
 static inline uint64_t hash_update(uint64_t h, const char *s) {
     while (*s) { h ^= (unsigned char)*s++; h *= 1099511628211ULL; }
@@ -118,6 +129,51 @@ static inline int is_client_ip(const char *ip) {
         while (*p >= '0' && *p <= '9') { o2 = o2 * 10 + (*p - '0'); p++; }
         if (*p == '.' && o2 >= 16 && o2 <= 31) return 1;
     }
+    return 0;
+}
+
+static void collect_local_ips(void) {
+    local_ip_n = 0;
+    const char *override = getenv("LUSION_LOCAL_IPS");
+    if (override && *override) {
+        char buf[1024];
+        snprintf(buf, sizeof(buf), "%s", override);
+        char *save = NULL;
+        for (char *tok = strtok_r(buf, ", \t", &save); tok; tok = strtok_r(NULL, ", \t", &save)) {
+            if (!is_ipv4(tok)) continue;
+            int dup = 0;
+            for (unsigned i = 0; i < local_ip_n; i++)
+                if (!strcmp(local_ips[i], tok)) { dup = 1; break; }
+            if (dup || local_ip_n >= 64) continue;
+            strncpy(local_ips[local_ip_n], tok, MAX_IP - 1);
+            local_ips[local_ip_n][MAX_IP - 1] = 0;
+            local_ip_n++;
+        }
+        return;
+    }
+    struct ifaddrs *ifap = NULL;
+    if (getifaddrs(&ifap) != 0) return;
+    for (struct ifaddrs *ifa = ifap; ifa; ifa = ifa->ifa_next) {
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+        if (ifa->ifa_flags & IFF_LOOPBACK) continue;
+        char buf[64];
+        struct sockaddr_in *sin = (struct sockaddr_in *)ifa->ifa_addr;
+        if (!inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf))) continue;
+        if (!strncmp(buf, "127.", 4)) continue;
+        int dup = 0;
+        for (unsigned i = 0; i < local_ip_n; i++)
+            if (!strcmp(local_ips[i], buf)) { dup = 1; break; }
+        if (dup || local_ip_n >= 64) continue;
+        strncpy(local_ips[local_ip_n], buf, MAX_IP - 1);
+        local_ips[local_ip_n][MAX_IP - 1] = 0;
+        local_ip_n++;
+    }
+    freeifaddrs(ifap);
+}
+
+static int is_local_ip(const char *ip) {
+    for (unsigned i = 0; i < local_ip_n; i++)
+        if (!strcmp(local_ips[i], ip)) return 1;
     return 0;
 }
 
@@ -608,11 +664,154 @@ static void load_state(const char *path, int64_t *pts) {
     fclose(f);
 }
 
+static void load_local_state(const char *path, int64_t *pts) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    StateHdr hdr;
+    if (fread(&hdr, sizeof(hdr), 1, f) != 1 || memcmp(hdr.magic, "LCLv1\0\0\0", 8)) {
+        fclose(f);
+        return;
+    }
+    *pts = (int64_t)hdr.ts;
+    for (uint32_t i = 0; i < hdr.ntot; i++) {
+        uint16_t len = 0;
+        char ip[MAX_IP];
+        uint64_t up = 0, dn = 0;
+        if (fread(&len, sizeof(len), 1, f) != 1 || len >= MAX_IP) break;
+        if (fread(ip, 1, len, f) != len) break;
+        ip[len] = 0;
+        if (fread(&up, sizeof(up), 1, f) != 1) break;
+        if (fread(&dn, sizeof(dn), 1, f) != 1) break;
+        IPRec *r = get_ip(ip);
+        if (r) {
+            r->loc_tup = up;
+            r->loc_tdn = dn;
+            if (up > 0 || dn > 0) r->has_local = 1;
+        }
+    }
+    if (hdr.nflow > 0 && hdr.nflow < 2000000) {
+        Flow *arr = malloc((size_t)hdr.nflow * sizeof(Flow));
+        if (arr) {
+            size_t got = fread(arr, sizeof(Flow), hdr.nflow, f);
+            for (size_t i = 0; i < got; i++)
+                flow_prev_set(arr[i].h1, arr[i].bytes);
+            free(arr);
+        }
+    }
+    fclose(f);
+}
+
+static void save_local_state(const char *path, int64_t now, int first) {
+    if (!first) {
+        for (unsigned i = 0; i < ip_count; i++) {
+            IPRec *r = ip_list[i];
+            if (!r->has_local) continue;
+            r->loc_tup += r->loc_dup;
+            r->loc_tdn += r->loc_ddn;
+        }
+    }
+    char tmp[1024];
+    snprintf(tmp, sizeof(tmp), "%s.tmp.%ld", path, (long)getpid());
+    FILE *sf = fopen(tmp, "wb");
+    if (!sf) return;
+    StateHdr hdr;
+    memset(&hdr, 0, sizeof(hdr));
+    memcpy(hdr.magic, "LCLv1\0\0\0", 8);
+    hdr.ts = (uint64_t)now;
+    fwrite(&hdr, sizeof(hdr), 1, sf);
+    uint32_t ntot = 0;
+    for (unsigned i = 0; i < ip_count; i++) {
+        IPRec *r = ip_list[i];
+        if (r->loc_tup < 1 && r->loc_tdn < 1) continue;
+        uint16_t len = (uint16_t)strlen(r->ip);
+        fwrite(&len, sizeof(len), 1, sf);
+        fwrite(r->ip, 1, len, sf);
+        fwrite(&r->loc_tup, sizeof(r->loc_tup), 1, sf);
+        fwrite(&r->loc_tdn, sizeof(r->loc_tdn), 1, sf);
+        ntot++;
+    }
+    uint32_t nflow = cur_n;
+    Flow *out = malloc((size_t)(nflow ? nflow : 1) * sizeof(Flow));
+    if (out) {
+        for (uint32_t k = 0; k < nflow; k++) out[k] = flow_cur[cur_slots[k]];
+        if (nflow) fwrite(out, sizeof(Flow), nflow, sf);
+        free(out);
+    }
+    hdr.ntot = ntot;
+    hdr.nflow = nflow;
+    fseek(sf, 0, SEEK_SET);
+    fwrite(&hdr, sizeof(hdr), 1, sf);
+    fclose(sf);
+    rename(tmp, path);
+}
+
+static void parse_line(char *line, int64_t pts);
+
+static void add_local_traffic(int64_t now) {
+    local_dt = 1;
+    collect_local_ips();
+    if (local_ip_n == 0) return;
+    const char *ct = getenv("LUSION_CT_FILE");
+    if (!ct || !*ct) ct = "/proc/net/nf_conntrack";
+    FILE *ctf = fopen(ct, "r");
+    if (!ctf) {
+        ct = "/proc/net/ip_conntrack";
+        ctf = fopen(ct, "r");
+    }
+    if (!ctf) return;
+    const char *lstate = getenv("LUSION_CLIENT_TRAFFIC_LOCAL_STATE");
+    if (!lstate || !*lstate) lstate = "/tmp/lusion-client-traffic.local.state";
+    int64_t pts = 0;
+    load_local_state(lstate, &pts);
+    cur_n = 0;
+    local_mode = 1;
+    char line[2048];
+    while (fgets(line, sizeof(line), ctf)) parse_line(line, pts);
+    fclose(ctf);
+    local_mode = 0;
+    int first = (pts <= 0);
+    int64_t dt = now - pts;
+    if (dt < 1) dt = 1;
+    local_dt = dt;
+    save_local_state(lstate, now, first);
+}
+
 typedef struct {
     const char *src, *dst, *sport, *dport, *type, *code, *id;
     uint64_t bytes;
     int has_src;
 } Tuple;
+
+static uint64_t build_flow_key(const char *proto1, const char *proto2, int d, const Tuple *tp) {
+    uint64_t h1;
+    key_begin(&h1);
+    char dstr[2] = { (char)('0' + d), 0 };
+    key_part(&h1, proto1, 1);
+    key_part(&h1, proto2, 1);
+    key_part(&h1, dstr, 1);
+    key_part(&h1, tp->src, 1);
+    key_part(&h1, tp->dst, 1);
+    key_part(&h1, tp->sport ? tp->sport : "", 1);
+    key_part(&h1, tp->dport ? tp->dport : "", 1);
+    key_part(&h1, tp->type ? tp->type : "", 1);
+    key_part(&h1, tp->code ? tp->code : "", 1);
+    key_part(&h1, tp->id ? tp->id : "", 0);
+    key_finish(&h1);
+    return h1;
+}
+
+static uint64_t flow_delta_and_record(uint64_t h1, uint64_t b, int64_t pts) {
+    uint64_t delta = 0;
+    Flow *pf = flow_prev_find(h1);
+    if (pf) {
+        if (b >= pf->bytes) delta = b - pf->bytes;
+        else delta = b;
+    } else if (pts > 0) {
+        delta = b;
+    }
+    flow_cur_set(h1, b);
+    return delta;
+}
 
 static void parse_line(char *line, int64_t pts) {
     int is_v6 = !strncmp(line, "ipv6 ", 5);
@@ -668,6 +867,33 @@ static void parse_line(char *line, int64_t pts) {
         p = next;
     }
     if (!proto1 || !proto2) return;
+    if (local_mode) {
+        if (is_v6) return;
+        for (int d = 0; d <= 1; d++) {
+            if (!t[d].src || !t[d].dst || !t[d].src[0] || !t[d].dst[0]) continue;
+            const char *up_ip = NULL, *dn_ip = NULL;
+            if (is_client_ip(t[d].src) && is_local_ip(t[d].dst)) up_ip = t[d].src;
+            else if (is_client_ip(t[d].dst) && is_local_ip(t[d].src)) dn_ip = t[d].dst;
+            if (!up_ip && !dn_ip) continue;
+            uint64_t h1 = build_flow_key(proto1, proto2, d, &t[d]);
+            uint64_t delta = flow_delta_and_record(h1, t[d].bytes, pts);
+            if (up_ip) {
+                IPRec *r = get_ip(up_ip);
+                if (r) {
+                    r->has_local = 1;
+                    if (delta > 0) r->loc_dup += delta;
+                }
+            }
+            if (dn_ip) {
+                IPRec *r = get_ip(dn_ip);
+                if (r) {
+                    r->has_local = 1;
+                    if (delta > 0) r->loc_ddn += delta;
+                }
+            }
+        }
+        return;
+    }
     int valid[2] = {0, 0};
     const char *src_key[2] = {NULL, NULL}, *dst_key[2] = {NULL, NULL};
     int any_client = 0;
@@ -696,30 +922,8 @@ static void parse_line(char *line, int64_t pts) {
             }
         }
         if (!up_ip && !dn_ip) continue;
-        uint64_t h1;
-        key_begin(&h1);
-        char dstr[2] = { (char)('0' + d), 0 };
-        key_part(&h1, proto1, 1);
-        key_part(&h1, proto2, 1);
-        key_part(&h1, dstr, 1);
-        key_part(&h1, t[d].src, 1);
-        key_part(&h1, t[d].dst, 1);
-        key_part(&h1, t[d].sport ? t[d].sport : "", 1);
-        key_part(&h1, t[d].dport ? t[d].dport : "", 1);
-        key_part(&h1, t[d].type ? t[d].type : "", 1);
-        key_part(&h1, t[d].code ? t[d].code : "", 1);
-        key_part(&h1, t[d].id ? t[d].id : "", 0);
-        key_finish(&h1);
-        uint64_t b = t[d].bytes;
-        uint64_t delta = 0;
-        Flow *pf = flow_prev_find(h1);
-        if (pf) {
-            if (b >= pf->bytes) delta = b - pf->bytes;
-            else delta = b;
-        } else if (pts > 0) {
-            delta = b;
-        }
-        flow_cur_set(h1, b);
+        uint64_t h1 = build_flow_key(proto1, proto2, d, &t[d]);
+        uint64_t delta = flow_delta_and_record(h1, t[d].bytes, pts);
         if (delta > 0) {
             if (up_ip) {
                 IPRec *rs = get_ip(up_ip);
@@ -747,15 +951,21 @@ int main(void) {
     const char *ft_path = getenv("LUSION_FLOWTABLE_CLIENTS_FILE");
     if (!ft_path || !*ft_path) ft_path = "/proc/net/nf_flowtable_clients";
     if (read_flowtable(ft_path) > 0) {
+        add_local_traffic(now);
         printf("{\"available\":true,\"source\":\"flowtable\",\"ts\":%lld,\"ips\":{", (long long)now);
         int c = 0;
         for (unsigned i = 0; i < ip_count; i++) {
             IPRec *r = ip_list[i];
-            if (!r->absolute) continue;
-            if (r->tup < 1 && r->tdn < 1 && r->dup < 1 && r->ddn < 1) continue;
+            if (!r->absolute && !r->has_local) continue;
+            double up = (r->absolute ? (double)r->dup : 0.0) +
+                        (double)r->loc_dup / (double)local_dt;
+            double dn = (r->absolute ? (double)r->ddn : 0.0) +
+                        (double)r->loc_ddn / (double)local_dt;
+            uint64_t tu = (r->absolute ? r->tup : 0) + r->loc_tup;
+            uint64_t td = (r->absolute ? r->tdn : 0) + r->loc_tdn;
+            if (up < 1 && dn < 1 && tu < 1 && td < 1) continue;
             printf("%s\"%s\":{\"download_bytes_per_sec\":%.0f,\"upload_bytes_per_sec\":%.0f,\"total_download\":%.0f,\"total_upload\":%.0f}",
-                   c++ ? "," : "", r->ip, (double)r->ddn, (double)r->dup,
-                   (double)r->tdn, (double)r->tup);
+                   c++ ? "," : "", r->ip, dn, up, (double)td, (double)tu);
         }
         printf("}}\n");
         return 0;
