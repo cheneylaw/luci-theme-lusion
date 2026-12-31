@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.3.3**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.3.4**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -93,13 +93,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.3.3-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.3.4-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.3-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.4-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.3.3.tar.gz -C /
+tar -xzf lusion-files-v0.3.4.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 ```
@@ -238,14 +238,12 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ---
 
-## 📝 当前版本说明（v0.3.3）
+## 📝 当前版本说明（v0.3.4）
 
-- 重绘首页物理接口卡片图标：PON 口按光模块 / 光纤 SC 接头造型绘制，网口与 USB 口改为更易辨识的线性圆角图标，PC 与移动端样式统一；
-- 重构客户端流量统计：`/usr/libexec/lusion-client-traffic` 优先读取内核 `/proc/net/nf_flowtable_clients` 的按 MAC 汇总数据（同时包含 IPv4 与 IPv6 流量，内核约每 3 秒持续采样），累计上传 / 下载与实时速率与系统概览同源且更新更及时；flowtable 不可用时自动回退 conntrack + IPv6 归属统计，并修复硬件 offload / NAT 下回程连接流量漏算，状态文件升级为 LCTv4 自动迁移；aarch64 C 版与 awk 兜底版同步实现；保留 PR #15 移除厂商 `snapshot` RPC 的防崩溃改动，不重新启用该 RPC；
-- 主题色调扩展至 10 套：保留星蓝、碧海、琥珀、绯樱、石墨，将原「森绿」升级为更柔和的「松绿」（`#2eaf7d → #17876b`），并新增紫藤、珊瑚、青柠、焦糖 4 套色调；原有 `lusion-tone=senlv` 本地偏好保持兼容，登录页同样读取当前色调；
-- 首页 CPU 分段条、CPU 核心占用条、内存 / 存储占用条与 NPU CPU 占用条统一接入色调变量，切换主题色调时同步变色；高占用 / 高温告警继续保留橙、红语义色；
-- 修复 SG350H 等 ZWRT / ZX279133 设备上 `luci.client-traffic snapshot` 在流表较大时导致 `rpcd` 崩溃、LuCI 掉登录的问题（合并 PR #15）：移除 `snapshot` RPC 调用与 ACL 权限，客户端流量改由主题自带的 `/usr/libexec/lusion-client-traffic` helper 提供；
-- 沿用此前版本已有能力：登录页背景上传与顶栏主题色调面板免密上传 / 更换登录背景；在线更新复用共享 GitHub Token；首页自定义布局、PON 光模块自适应、WiFi 卡片自适应与移动端 dock 导航等。
+- 修复客户端列表漏算路由器本机代理 / 内网穿透流量的问题：当内网穿透（如 EasyTier）由路由器本机进程终结连接时，该部分流量不经过转发链，也不会进入内核 flowtable；`/usr/libexec/lusion-client-traffic` 在 flowtable 统计基础上补充本机 conntrack 流量，按客户端 IP 合并实时上传 / 下载与累计流量，C 版与 awk 兜底版同步实现；
+- 本机代理流量状态独立保存在 `/tmp/lusion-client-traffic.local.state`，与原有 flowtable / conntrack 状态隔离；页面轮询时采样增量并合并输出，output 仍保持 `source: flowtable` 兼容格式；
+- 已知限制：本机代理流量依赖 helper 被页面轮询时采样增量，页面关闭期间不会像内核 flowtable 那样持续累计；
+- 沿用此前版本已有能力：内核 flowtable IPv4 / IPv6 客户端流量统计、PR #15 移除厂商 `snapshot` RPC 的防崩溃改动、10 套主题色调与占用条联动、物理接口新图标，以及登录背景上传、在线更新、自定义首页布局、PON / WiFi 卡片自适应与移动端 dock 导航等。
 
 ---
 
