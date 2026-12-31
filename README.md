@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.4.0**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.3.2**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -238,12 +238,12 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ---
 
-## 📝 当前版本说明（v0.4.0）
+## 📝 当前版本说明（v0.3.2）
 
 - 主题色调扩展至 10 套：保留星蓝、碧海、琥珀、绯樱、石墨，将原「森绿」升级为更柔和的「松绿」（`#2eaf7d → #17876b`），并新增紫藤、珊瑚、青柠、焦糖 4 套色调；原有 `lusion-tone=senlv` 本地偏好保持兼容，登录页同样读取当前色调；
 - 首页 CPU 分段条、CPU 核心占用条、内存 / 存储占用条与 NPU CPU 占用条统一接入色调变量，切换主题色调时同步变色；高占用 / 高温告警继续保留橙、红语义色；
 - 修复 SG350H 等 ZWRT / ZX279133 设备上 `luci.client-traffic snapshot` 在流表较大时导致 `rpcd` 崩溃、LuCI 掉登录的问题（合并 PR #15）：移除 `snapshot` RPC 调用与 ACL 权限，客户端流量改由主题自带的 `/usr/libexec/lusion-client-traffic` helper 提供；
-- 沿用 v0.3.x 已有能力：登录页背景上传与顶栏主题色调面板免密上传 / 更换登录背景；在线更新复用共享 GitHub Token；首页自定义布局、PON 光模块自适应、WiFi 卡片自适应与移动端 dock 导航等。
+- 沿用此前版本已有能力：登录页背景上传与顶栏主题色调面板免密上传 / 更换登录背景；在线更新复用共享 GitHub Token；首页自定义布局、PON 光模块自适应、WiFi 卡片自适应与移动端 dock 导航等。
 
 ---
 
