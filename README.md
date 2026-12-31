@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.3.0**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.3.1**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -93,13 +93,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.3.0-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.3.1-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.0-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.1-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.3.0.tar.gz -C /
+tar -xzf lusion-files-v0.3.1.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 ```
@@ -238,13 +238,12 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ---
 
-## 📝 当前版本说明（v0.3.0）
+## 📝 当前版本说明（v0.3.1）
 
-- 首页支持自定义布局：Hero 与顶部 KPI 固定，其余模块支持鼠标 / 触控拖动排序，并可按「整行 / 宽 / 窄」（12 / 8 / 4 栏）切换宽度；顺序与宽度保存在路由器 `/etc/config/lusion` 的 `home_order` / `home_widths`，刷新页面或更换设备后自动恢复；
-- PC 端顶栏在色调、外观、刷新按钮同排新增「自定义布局」按钮，移动端首页顶栏将「菜单」按钮替换为「布局」按钮；点击后在下方展开编辑提示栏，桌面端支持「重置默认」与「完成」，松手自动保存；
-- 优化 6 套主题色调的图标泛光：模块图标、首页 Hero Logo、侧栏 / 登录 Logo、更新与限速弹窗图标改用更小、更柔和的投影；
-- 修复移动端（≤900px）Prism 服务概览等键值表格状态标签由胶囊变成长条的问题，恢复胶囊样式；
-- 修复「网络 → ZTE 智能 SQM」页面 8 个页签在桌面 / 平板端被自动挤成 5–8 列导致标题换行、摘要省略的问题：按断点固定为 4 / 3 / 2 列，标题与状态自然换行且状态靠右，摘要完整显示不截断；
+- 登录页新增「上传背景」：支持选择或拖入 JPG / PNG / WebP 图片（最大 10 MB，建议 1920 × 1080），管理员密码验证、16:9 预览、上传后立即生效并跨设备同步，可恢复默认；
+- 已登录后台的顶栏「主题色调」面板底部新增「登录背景」入口，显示当前壁纸缩略图与「更换 / 上传」按钮；点击弹出免密上传弹窗（已登录状态无需管理员密码，通过当前 LuCI 会话校验），支持选图 / 拖拽、16:9 预览、重新选择、恢复默认与上传成功页；
+- 自定义登录壁纸保存在 `/www/luci-static/lusion/background/`，支持 `bg.jpg` / `bg.jpeg` / `bg.png` / `bg.webp` 及多张 `bg-1` … `bg-6` 随机轮换，升级时该目录会被保留；登录页也继续支持 `wallpaper_url` 外链壁纸；
+- 沿用 v0.3.0 已有能力：首页拖拽排序与三档宽度自定义布局、6 套主题色调图标泛光优化、移动端键值表格胶囊修复、ZTE 智能 SQM 页签排版修复；
 - 沿用 v0.2.x 已有能力：主题包升级仅清理 LuCI 缓存、不清理登录会话也不重启 `rpcd` / `uhttpd`；「系统 → 软件包」页面桌面端表头与移动端磁盘空间提示排版正常；首页 Hero 副标题显示 Linux 内核版本；PON 光模块状态胶囊统一放到卡片右侧工具区；保留配置升级固件时仅保留 `/etc/config/lusion`、`/etc/lusion/` 与自定义壁纸目录 `/www/luci-static/lusion/background/`；
 - 顶栏调色盘按钮可切换 6 套主题色调（星蓝 / 碧海 / 森绿 / 琥珀 / 绯樱 / 石墨），选择保存在浏览器 `localStorage`（键 `lusion-tone`），不修改路由器 UCI 配置；日间 / 夜间模式各自复用当前色调，登录页也会读取同一色调；
 - 各色调的强调文字均已按日间 / 夜间模式校验对比度（≥ 4.5:1），主按钮 / 选中项的白字使用加深渐变（≥ 4.9:1，悬停态 ≥ 4.7:1），流量与状态语义色（橙 / 青 / 绿）不受色调影响；
