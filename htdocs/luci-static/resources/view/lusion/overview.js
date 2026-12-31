@@ -591,6 +591,97 @@ function fmtClientRate(bps) {
 	return { v: kbs >= 100 ? kbs.toFixed(0) : kbs.toFixed(1), u: 'KB/s' };
 }
 
+var clientRateTierMemo = {};
+
+function clientRateTierOf(bytes) {
+	if (bytes >= 1e9) return 3;
+	if (bytes >= 1e6) return 2;
+	if (bytes >= 1e3) return 1;
+	return 0;
+}
+
+function trimRateDecimal(v) {
+	var s = v.toFixed(1);
+	if (s.slice(-2) === '.0') s = s.slice(0, -2);
+	return s;
+}
+
+function fmtClientRateAtTier(bytes, tier) {
+	if (tier === 3)
+		return { v: (bytes / 1e9).toFixed(2), u: 'GB/s' };
+	if (tier === 2) {
+		var mb = bytes / 1e6;
+		if (mb < 100)
+			return { v: trimRateDecimal(mb), u: 'MB/s' };
+		return { v: Math.min(999, Math.round(mb)).toFixed(0), u: 'MB/s' };
+	}
+	if (tier === 1) {
+		var kb = bytes / 1e3;
+		if (kb < 100)
+			return { v: trimRateDecimal(kb), u: 'KB/s' };
+		return { v: Math.min(999, Math.round(kb)).toFixed(0), u: 'KB/s' };
+	}
+	return { v: String(Math.max(1, Math.round(bytes))), u: 'B/s' };
+}
+
+/* Client detail adaptive byte-rate units: B/s < KB/s < MB/s < GB/s.
+ * Upgrade immediately; downgrade after two consecutive samples below 0.9x
+ * of the current tier threshold; extreme drops (<0.1x) downgrade at once.
+ * The client list keeps the fixed KB/s formatter above. */
+function fmtClientRateAdaptive(bytes, key) {
+	if (bytes == null || isNaN(bytes))
+		return { v: '--', u: '' };
+	bytes = Math.max(0, Number(bytes));
+	var memo = key ? clientRateTierMemo[key] : null;
+	if (bytes === 0) {
+		if (memo) {
+			memo.tier = 0;
+			memo.down = 0;
+		}
+		return { v: '0', u: 'KB/s' };
+	}
+	if (!key)
+		return fmtClientRateAtTier(bytes, clientRateTierOf(bytes));
+	if (!memo) {
+		memo = clientRateTierMemo[key] = { tier: clientRateTierOf(bytes), down: 0 };
+		return fmtClientRateAtTier(bytes, memo.tier);
+	}
+	var tier = memo.tier;
+	var upTier = clientRateTierOf(bytes);
+	if (upTier > tier) {
+		tier = upTier;
+		memo.down = 0;
+	} else if (tier === 3 && bytes < 9e8) {
+		if (bytes < 1e8) {
+			tier = upTier;
+			memo.down = 0;
+		} else if (++memo.down >= 2) {
+			tier = 2;
+			memo.down = 0;
+		}
+	} else if (tier === 2 && bytes < 9e5) {
+		if (bytes < 1e5) {
+			tier = upTier;
+			memo.down = 0;
+		} else if (++memo.down >= 2) {
+			tier = 1;
+			memo.down = 0;
+		}
+	} else if (tier === 1 && bytes < 900) {
+		if (bytes < 100) {
+			tier = upTier;
+			memo.down = 0;
+		} else if (++memo.down >= 2) {
+			tier = 0;
+			memo.down = 0;
+		}
+	} else {
+		memo.down = 0;
+	}
+	memo.tier = tier;
+	return fmtClientRateAtTier(bytes, tier);
+}
+
 function fmtBytes(n) {
 	if (n == null || isNaN(n)) return '--';
 	var u = [ 'B', 'KB', 'MB', 'GB', 'TB' ], i = 0;
@@ -3157,7 +3248,7 @@ function clientDetailInnerHtml() {
 	var tr = c.traffic || trafficForMac(mac, d);
 	var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 	var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
-	var rdown = fmtClientRate(down), rup = fmtClientRate(up);
+	var rdown = fmtClientRateAdaptive(down, 'detail-down'), rup = fmtClientRateAdaptive(up, 'detail-up');
 	var totalDown = tr ? fmtBytes(Number(tr.total_download) || 0) : '--';
 	var totalUp = tr ? fmtBytes(Number(tr.total_upload) || 0) : '--';
 	var onlineAt = Number(c.onlineAt || 0);
@@ -3392,6 +3483,8 @@ function openClientDetail(key) {
 	var c = list.filter(function (x) { return x.key === key; })[0];
 	if (!c) return;
 	var overlay = ensureClientDetailOverlay();
+	delete clientRateTierMemo['detail-down'];
+	delete clientRateTierMemo['detail-up'];
 	state.detail = {
 		key: c.key,
 		mac: String(c.macaddr || '').toUpperCase(),
