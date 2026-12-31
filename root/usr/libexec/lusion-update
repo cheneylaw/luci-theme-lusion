@@ -11,6 +11,10 @@ LOG_FILE="/tmp/lusion-update.log"
 VERSION_FILE="/usr/share/lusion/version"
 JSON_HELPER="/usr/libexec/lusion-update-json"
 CACHE_AGE=60
+GITHUB_TOKEN=''
+if command -v uci >/dev/null 2>&1; then
+	GITHUB_TOKEN=$(uci -q get github.main.token 2>/dev/null | tr -d ' \r\n ' | head -n1)
+fi
 
 current_version() {
 	tr -d ' \r\n' < "$VERSION_FILE" 2>/dev/null
@@ -34,6 +38,33 @@ read_num() {
 	sed -n 's/.*"'"$1"'":\([0-9][0-9]*\).*/\1/p' "$2" 2>/dev/null | head -n 1
 }
 
+fetch_api_json() {
+	# $1 output file, $2 api.github.com URL
+	_out="$1"
+	_url="$2"
+	if command -v curl >/dev/null 2>&1; then
+		set -- -fsSL --connect-timeout 8 --max-time 15 \
+			-H 'Accept: application/vnd.github+json' \
+			-H 'User-Agent: lusion-update' \
+			-o "$_out"
+		[ -n "$GITHUB_TOKEN" ] && set -- "$@" -H "Authorization: Bearer $GITHUB_TOKEN"
+		curl "$@" "$_url" >/dev/null 2>&1
+	elif command -v wget >/dev/null 2>&1; then
+		if [ -n "$GITHUB_TOKEN" ]; then
+			wget -q -T 15 --header='Accept: application/vnd.github+json' \
+				--header='User-Agent: lusion-update' \
+				--header="Authorization: Bearer $GITHUB_TOKEN" \
+				-O "$_out" "$_url" >/dev/null 2>&1
+		else
+			wget -q -T 15 --header='Accept: application/vnd.github+json' \
+				--header='User-Agent: lusion-update' \
+				-O "$_out" "$_url" >/dev/null 2>&1
+		fi
+	else
+		uclient-fetch -q -T 15 -O "$_out" "$_url" >/dev/null 2>&1
+	fi
+}
+
 fetch_release() {
 	_force="$1"
 	_now=$(date +%s 2>/dev/null || echo 0)
@@ -45,16 +76,7 @@ fetch_release() {
 	fi
 	_new="${REL_JSON}.new.$$"
 	rm -f "$_new"
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --connect-timeout 8 --max-time 15 \
-			-H 'Accept: application/vnd.github+json' \
-			-H 'User-Agent: lusion-update' \
-			-o "$_new" "$API_URL" >/dev/null 2>&1
-	elif command -v wget >/dev/null 2>&1; then
-		wget -q -T 15 -O "$_new" "$API_URL" >/dev/null 2>&1
-	else
-		uclient-fetch -q -T 15 -O "$_new" "$API_URL" >/dev/null 2>&1
-	fi
+	fetch_api_json "$_new" "$API_URL"
 	if [ -s "$_new" ] && grep -q '"tag_name"' "$_new" 2>/dev/null; then
 		mv "$_new" "$REL_JSON"
 		return 0
@@ -164,12 +186,31 @@ download_file() {
 	# $1 url, $2 output, $3 log
 	# GitHub's API asset endpoint redirects to release-assets.githubusercontent.com,
 	# which stays reachable on networks where github.com itself is blocked/slow.
+	_url="$1"
+	_out="$2"
+	_log="$3"
+	_auth=''
+	case "$_url" in
+		https://api.github.com/*) [ -n "$GITHUB_TOKEN" ] && _auth="Authorization: Bearer $GITHUB_TOKEN" ;;
+	esac
 	if command -v curl >/dev/null 2>&1; then
-		curl -fL --connect-timeout 15 --max-time 300 --retry 2 --retry-delay 2 			-H 'Accept: application/octet-stream' 			-H 'User-Agent: lusion-update' 			-sS -o "$2" "$1" >>"$3" 2>&1
+		set -- -fL --connect-timeout 15 --max-time 300 --retry 2 --retry-delay 2 \
+			-H 'Accept: application/octet-stream' \
+			-H 'User-Agent: lusion-update' \
+			-sS -o "$_out"
+		[ -n "$_auth" ] && set -- "$@" -H "$_auth"
+		curl "$@" "$_url" >>"$_log" 2>&1
 	elif command -v wget >/dev/null 2>&1; then
-		wget -q -T 300 --header='Accept: application/octet-stream' 			--header='User-Agent: lusion-update' -O "$2" "$1" >>"$3" 2>&1
+		if [ -n "$_auth" ]; then
+			wget -q -T 300 --header='Accept: application/octet-stream' \
+				--header='User-Agent: lusion-update' \
+				--header="$_auth" -O "$_out" "$_url" >>"$_log" 2>&1
+		else
+			wget -q -T 300 --header='Accept: application/octet-stream' \
+				--header='User-Agent: lusion-update' -O "$_out" "$_url" >>"$_log" 2>&1
+		fi
 	else
-		uclient-fetch -q -T 300 -O "$2" "$1" >>"$3" 2>&1
+		uclient-fetch -q -T 300 -O "$_out" "$_url" >>"$_log" 2>&1
 	fi
 }
 
@@ -204,14 +245,7 @@ do_worker() {
 	SUMS_URL="$BASE/SHA256SUMS"
 	# Resolve API asset URLs (preferred) from the tagged release metadata.
 	rm -f "$REL_TAG" 2>/dev/null
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --connect-timeout 8 --max-time 20 \
-			-H 'Accept: application/vnd.github+json' \
-			-H 'User-Agent: lusion-update' \
-			-o "$REL_TAG" "https://api.github.com/repos/${REPO}/releases/tags/v${TARGET}" >/dev/null 2>&1
-	elif command -v wget >/dev/null 2>&1; then
-		wget -q -T 20 -O "$REL_TAG" "https://api.github.com/repos/${REPO}/releases/tags/v${TARGET}" >/dev/null 2>&1
-	fi
+	fetch_api_json "$REL_TAG" "https://api.github.com/repos/${REPO}/releases/tags/v${TARGET}"
 	if [ -s "$REL_TAG" ] && [ -x "$JSON_HELPER" ]; then
 		_aid=$("$JSON_HELPER" asset "$ASSET" "$REL_TAG" 2>/dev/null)
 		_sid=$("$JSON_HELPER" asset "SHA256SUMS" "$REL_TAG" 2>/dev/null)
@@ -237,10 +271,15 @@ do_worker() {
 	# Resolve expected size for a determinate progress bar (best effort).
 	TOTAL=""
 	if command -v curl >/dev/null 2>&1; then
-		TOTAL=$(curl -fsSIL --connect-timeout 10 --max-time 25 \
-			-H 'Accept: application/octet-stream' -H 'User-Agent: lusion-update' \
-			"$ASSET_URL" 2>/dev/null | \
-			awk 'tolower($1) == "content-length:" { gsub(/\r/, "", $2); n = $2 } END { if (n ~ /^[0-9]+$/) print n }')
+		TOTAL=$(
+			set -- -fsSIL --connect-timeout 10 --max-time 25 \
+				-H 'Accept: application/octet-stream' -H 'User-Agent: lusion-update'
+			case "$ASSET_URL" in
+				https://api.github.com/*) [ -n "$GITHUB_TOKEN" ] && set -- "$@" -H "Authorization: Bearer $GITHUB_TOKEN" ;;
+			esac
+			curl "$@" "$ASSET_URL" 2>/dev/null | \
+				awk 'tolower($1) == "content-length:" { gsub(/\r/, "", $2); n = $2 } END { if (n ~ /^[0-9]+$/) print n }'
+		)
 	fi
 	[ -z "$TOTAL" ] && TOTAL=0
 
