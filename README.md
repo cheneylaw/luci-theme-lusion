@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.3.2**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.3.3**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -12,7 +12,7 @@
 
 | 模块 | 说明 |
 | --- | --- |
-| **首页仪表盘** | Hero 横幅（固件副标题显示 Linux 内核版本）+ 4 张 KPI（实时下载 / 上传，速率按量级自动适配 `Kbps / Mbps / Gbps` / 连接数 / 在线终端）+ 网络路径 + 实时流量面积图 + 路由器状态（CPU/NPU、内存、存储、温度）+ 客户端列表 + 上网信息（含拨号时长）+ **PON 光模块** + 物理接口 |
+| **首页仪表盘** | Hero 横幅（固件副标题显示 Linux 内核版本）+ 4 张 KPI（实时下载 / 上传，速率按量级自动适配 `Kbps / Mbps / Gbps` / 连接数 / 在线终端）+ 网络路径 + 实时流量面积图 + 路由器状态（CPU/NPU、内存、存储、温度）+ 客户端列表 + 上网信息（含拨号时长）+ **PON 光模块** + 物理接口（重绘的 PON / 网口 / USB 线性图标） |
 | **首页自定义布局** | Hero 与顶部 KPI 固定，其余模块支持拖动排序，并可按「整行 / 宽 / 窄」（12 / 8 / 4 栏）切换宽度；顺序与宽度保存在路由器 `/etc/config/lusion`（`home_order` / `home_widths`），跨设备同步；PC 顶栏提供「自定义布局」按钮，移动端首页顶栏以「布局」按钮替换「菜单」按钮，点击后在下方展开编辑提示栏，支持重置默认与完成保存 |
 | **卡片折叠** | 流量、资源、客户端、上网信息、PON、物理接口卡片右上角有 `− / +` 圆形按钮，点击收起 / 展开（状态记忆在浏览器 localStorage）；顶部速率卡与 KPI 固定展开 |
 | **PON 光模块自适应** | 仅当设备是带 PON 口的光猫时显示 PON 卡片（状态胶囊 `O5·已注册`、接入模式、收光/发光功率、光衰、温度、电压、信号条）；内置兼容 ZTE `zte-ponctl` 与 Airoha `ponctl` / xpon sysfs（含烽火 AN7581 刷 QWRT / PonWrt）；普通设备完全不渲染、不占位 |
@@ -238,8 +238,10 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ---
 
-## 📝 当前版本说明（v0.3.2）
+## 📝 当前版本说明（v0.3.3）
 
+- 重绘首页物理接口卡片图标：PON 口按光模块 / 光纤 SC 接头造型绘制，网口与 USB 口改为更易辨识的线性圆角图标，PC 与移动端样式统一；
+- 修复 SG350H 等开启硬件 offload / NAT 的设备上客户端累计下载、实时下载统计偏小或为 0 的问题：`/usr/libexec/lusion-client-traffic` 会将 NAT 回程连接流量归到对应的 LAN 客户端，aarch64 C 版与 awk 兜底版同步修复；保留 PR #15 移除厂商 `snapshot` RPC 的防崩溃改动，不重新启用该 RPC；
 - 主题色调扩展至 10 套：保留星蓝、碧海、琥珀、绯樱、石墨，将原「森绿」升级为更柔和的「松绿」（`#2eaf7d → #17876b`），并新增紫藤、珊瑚、青柠、焦糖 4 套色调；原有 `lusion-tone=senlv` 本地偏好保持兼容，登录页同样读取当前色调；
 - 首页 CPU 分段条、CPU 核心占用条、内存 / 存储占用条与 NPU CPU 占用条统一接入色调变量，切换主题色调时同步变色；高占用 / 高温告警继续保留橙、红语义色；
 - 修复 SG350H 等 ZWRT / ZX279133 设备上 `luci.client-traffic snapshot` 在流表较大时导致 `rpcd` 崩溃、LuCI 掉登录的问题（合并 PR #15）：移除 `snapshot` RPC 调用与 ACL 权限，客户端流量改由主题自带的 `/usr/libexec/lusion-client-traffic` helper 提供；
