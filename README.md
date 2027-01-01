@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.3.4**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.3.5**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -93,13 +93,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.3.4-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.3.5-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.4-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.5-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.3.4.tar.gz -C /
+tar -xzf lusion-files-v0.3.5.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 ```
@@ -238,10 +238,12 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ---
 
-## 📝 当前版本说明（v0.3.4）
+## 📝 当前版本说明（v0.3.5）
 
-- 修复客户端列表漏算路由器本机代理 / 内网穿透流量的问题：当内网穿透（如 EasyTier）由路由器本机进程终结连接时，该部分流量不经过转发链，也不会进入内核 flowtable；`/usr/libexec/lusion-client-traffic` 在 flowtable 统计基础上补充本机 conntrack 流量，按客户端 IP 合并实时上传 / 下载与累计流量，C 版与 awk 兜底版同步实现；
-- 本机代理流量状态独立保存在 `/tmp/lusion-client-traffic.local.state`，与原有 flowtable / conntrack 状态隔离；页面轮询时采样增量并合并输出，output 仍保持 `source: flowtable` 兼容格式；
+- 客户端详情页实时上传 / 下载速率单位改为自适应：按 `B/s → KB/s → MB/s → GB/s` 自动分档并保留合适小数位，升档即时生效，降档需连续 2 次采样确认以避免临界抖动；客户端列表仍保持固定 `KB/s`；
+- 修复同一 MAC 在 `/proc/net/arp` 中残留旧 / 不完整表项（flags `0x0`）时客户端流量被记到旧 IP 的问题：helper 仅使用完整 ARP 表项（`0x2`）建立 MAC → IP 映射，有效 ARP 优先、DHCP 租约兜底，C 版、awk 兜底版与 `lusion-client-traffic-aarch64` 静态二进制同步更新；
+- 修复客户端列表漏算路由器本机代理 / 内网穿透流量的问题：当内网穿透（如 EasyTier）由路由器本机进程终结连接时，该部分流量不经过转发链，也不会进入内核 flowtable；`/usr/libexec/lusion-client-traffic` 在 flowtable 统计基础上补充本机 conntrack 流量，按客户端 IP 合并实时上传 / 下载与累计流量；
+- 本机代理流量状态独立保存在 `/tmp/lusion-client-traffic.local.state`，与原有 flowtable / conntrack 状态隔离；页面轮询时采样增量并合并输出，输出仍保持 `source: flowtable` 兼容格式；
 - 已知限制：本机代理流量依赖 helper 被页面轮询时采样增量，页面关闭期间不会像内核 flowtable 那样持续累计；
 - 沿用此前版本已有能力：内核 flowtable IPv4 / IPv6 客户端流量统计、PR #15 移除厂商 `snapshot` RPC 的防崩溃改动、10 套主题色调与占用条联动、物理接口新图标，以及登录背景上传、在线更新、自定义首页布局、PON / WiFi 卡片自适应与移动端 dock 导航等。
 
