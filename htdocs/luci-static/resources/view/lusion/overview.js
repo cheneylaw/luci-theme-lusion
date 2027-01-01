@@ -583,14 +583,6 @@ function fmtRate(bps, key) {
 	return fmtRateAtTier(bits, tier);
 }
 
-function fmtClientRate(bps) {
-	if (bps == null || isNaN(bps))
-		return { v: '--', u: '' };
-	var kbs = Math.max(0, Number(bps)) / 1000;
-	if (kbs === 0) return { v: '0', u: 'KB/s' };
-	return { v: kbs >= 100 ? kbs.toFixed(0) : kbs.toFixed(1), u: 'KB/s' };
-}
-
 var clientRateTierMemo = {};
 
 function clientRateTierOf(bytes) {
@@ -624,10 +616,10 @@ function fmtClientRateAtTier(bytes, tier) {
 	return { v: String(Math.max(1, Math.round(bytes))), u: 'B/s' };
 }
 
-/* Client detail adaptive byte-rate units: B/s < KB/s < MB/s < GB/s.
- * Upgrade immediately; downgrade after two consecutive samples below 0.9x
- * of the current tier threshold; extreme drops (<0.1x) downgrade at once.
- * The client list keeps the fixed KB/s formatter above. */
+/* Client adaptive byte-rate units: B/s < KB/s < MB/s < GB/s.
+ * Shared by the client list and client detail page. Upgrade immediately;
+ * downgrade after two consecutive samples below 0.9x of the current tier
+ * threshold; extreme drops (<0.1x) downgrade at once. */
 function fmtClientRateAdaptive(bytes, key) {
 	if (bytes == null || isNaN(bytes))
 		return { v: '--', u: '' };
@@ -3614,7 +3606,7 @@ function clientsBody(d) {
 	if (!rows.length)
 		return '<div class="ls-empty">暂无客户端</div>';
 
-	var head = '<div class="ls-ct-head"><span>设备</span><span>IP 地址</span><span>连接方式</span><span>速率</span></div>';
+	var head = '<div class="ls-ct-head"><span>设备</span><span>IP 地址</span><span>连接方式</span><span>实时速率</span></div>';
 	var body = rows.map(function (c, idx) {
 		var ip = pickClientIp(c);
 		var mac = c.macaddr || '';
@@ -3626,9 +3618,11 @@ function clientsBody(d) {
 		var tr = c.traffic || trafficForMac(mac, d);
 		var down = tr ? Number(tr.download_bytes_per_sec) || 0 : 0;
 		var up = tr ? Number(tr.upload_bytes_per_sec) || 0 : 0;
-		var r = d.pendingClient ? { v: '--', u: '' } : fmtClientRate(down + up);
+		var rateKey = 'list-' + String(mac || c.key || ip || name);
+		var rdown = d.pendingClient ? { v: '--', u: '' } : fmtClientRateAdaptive(down, rateKey + '-down');
+		var rup = d.pendingClient ? { v: '--', u: '' } : fmtClientRateAdaptive(up, rateKey + '-up');
 		var active = !d.pendingClient && (down + up) > 0;
-		var rateTitle = d.pendingClient ? '正在读取客户端速率…' : ('下载 ' + fmtClientRate(down).v + ' ' + fmtClientRate(down).u + ' · 上传 ' + fmtClientRate(up).v + ' ' + fmtClientRate(up).u);
+		var rateTitle = d.pendingClient ? '正在读取客户端速率…' : ('下载 ' + rdown.v + ' ' + rdown.u + ' · 上传 ' + rup.v + ' ' + rup.u);
 		var connTxt = conn.sub ? conn.txt + ' · ' + conn.sub : conn.txt;
 		var connTitle = conn.title;
 		if (!c.online && conn.txt === '—') {
@@ -3644,9 +3638,9 @@ function clientsBody(d) {
 			'<span class="ls-crow-name">' + esc(name) + '</span></div>' +
 			'<span class="ls-crow-ip mono" title="' + esc(ip) + '">' + esc(ip || '--') + '</span>' +
 			'<span class="ls-crow-conn" title="' + esc(connTitle) + '"><span class="ls-crow-conn-ico">' + conn.icon + '</span>' + esc(connTxt) + '</span>' +
-			'<span class="ls-crow-rate' + (active ? ' active' : '') + '" title="' + esc(rateTitle) + '">' +
-			'<span class="ls-spark' + (active ? ' on' : '') + '">' + ICON.wave + '</span>' +
-			'<strong>' + r.v + ' <small>' + r.u + '</small></strong></span>' +
+			'<span class="ls-crow-rate ls-rate-stack' + (active ? ' active' : ' is-idle') + '" title="' + esc(rateTitle) + '">' +
+			'<span class="ls-rate-pill down"><span class="ls-rate-arrow">↓</span><span class="ls-rate-label">下载</span><span class="ls-rate-value">' + rdown.v + '<small>' + rdown.u + '</small></span></span>' +
+			'<span class="ls-rate-pill up"><span class="ls-rate-arrow">↑</span><span class="ls-rate-label">上传</span><span class="ls-rate-value">' + rup.v + '<small>' + rup.u + '</small></span></span></span>' +
 			'</div>';
 	}).join('');
 	return '<div class="ls-ctable">' + head + body + '</div>';

@@ -240,7 +240,7 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ## 📝 当前版本说明（v0.3.5）
 
-- 客户端详情页实时上传 / 下载速率单位改为自适应：按 `B/s → KB/s → MB/s → GB/s` 自动分档并保留合适小数位，升档即时生效，降档需连续 2 次采样确认以避免临界抖动；客户端列表仍保持固定 `KB/s`；
+- 客户端列表与详情页实时上传 / 下载速率单位改为自适应：按 `B/s → KB/s → MB/s → GB/s` 自动分档并保留合适小数位，升档即时生效，降档需连续 2 次采样确认以避免临界抖动；客户端列表分别显示下载 / 上传双胶囊；
 - 修复同一 MAC 在 `/proc/net/arp` 中残留旧 / 不完整表项（flags `0x0`）时客户端流量被记到旧 IP 的问题：helper 仅使用完整 ARP 表项（`0x2`）建立 MAC → IP 映射，有效 ARP 优先、DHCP 租约兜底，C 版、awk 兜底版与 `lusion-client-traffic-aarch64` 静态二进制同步更新；
 - 修复客户端列表漏算路由器本机代理 / 内网穿透流量的问题：当内网穿透（如 EasyTier）由路由器本机进程终结连接时，该部分流量不经过转发链，也不会进入内核 flowtable；`/usr/libexec/lusion-client-traffic` 在 flowtable 统计基础上补充本机 conntrack 流量，按客户端 IP 合并实时上传 / 下载与累计流量；
 - 本机代理流量状态独立保存在 `/tmp/lusion-client-traffic.local.state`，与原有 flowtable / conntrack 状态隔离；页面轮询时采样增量并合并输出，输出仍保持 `source: flowtable` 兼容格式；
