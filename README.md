@@ -2,7 +2,7 @@
 
 > 融合 [MaoFan（猫点饭）](https://github.com/huladabang/luci-theme-maofan) 的柔和卡片 / 移动端体验 与 [Carbon](https://github.com/mrjoechen/luci-theme-carbon) 的极简悬浮侧栏 / 深浅色体系，为 OpenWrt / ImmortalWrt（23.05+ ucode LuCI）打造的现代主题。
 
-- 当前版本：**v0.3.5**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
+- 当前版本：**v0.3.6**（按功能里程碑更新版本号，日常小改动不再单独递增版本）
 - 作者：[@cheneylaw](https://github.com/cheneylaw)
 - 协议：[Apache-2.0](LICENSE)
 
@@ -12,7 +12,7 @@
 
 | 模块 | 说明 |
 | --- | --- |
-| **首页仪表盘** | Hero 横幅（固件副标题显示 Linux 内核版本）+ 4 张 KPI（实时下载 / 上传，速率按量级自动适配 `Kbps / Mbps / Gbps` / 连接数 / 在线终端）+ 网络路径 + 实时流量面积图 + 路由器状态（CPU/NPU、内存、存储、温度）+ 客户端列表 + 上网信息（含拨号时长）+ **PON 光模块** + 物理接口（重绘的 PON / 网口 / USB 线性图标） |
+| **首页仪表盘** | Hero 横幅（固件副标题显示 Linux 内核版本）+ 4 张 KPI（实时下载 / 上传，速率按量级自动适配 `Kbps / Mbps / Gbps` / 连接数 / 在线终端在线率与在线数；淡色语义图标水印、四卡等高且数值底部对齐）+ 网络路径 + 实时流量面积图 + 路由器状态（CPU/NPU、内存、存储、温度）+ 客户端列表 + 上网信息（含拨号时长）+ **PON 光模块** + 物理接口（重绘的 PON / 网口 / USB 线性图标） |
 | **首页自定义布局** | Hero 与顶部 KPI 固定，其余模块支持拖动排序，并可按「整行 / 宽 / 窄」（12 / 8 / 4 栏）切换宽度；顺序与宽度保存在路由器 `/etc/config/lusion`（`home_order` / `home_widths`），跨设备同步；PC 顶栏提供「自定义布局」按钮，移动端首页顶栏以「布局」按钮替换「菜单」按钮，点击后在下方展开编辑提示栏，支持重置默认与完成保存 |
 | **卡片折叠** | 流量、资源、客户端、上网信息、PON、物理接口卡片右上角有 `− / +` 圆形按钮，点击收起 / 展开（状态记忆在浏览器 localStorage）；顶部速率卡与 KPI 固定展开 |
 | **PON 光模块自适应** | 仅当设备是带 PON 口的光猫时显示 PON 卡片（状态胶囊 `O5·已注册`、接入模式、收光/发光功率、光衰、温度、电压、信号条）；内置兼容 ZTE `zte-ponctl` 与 Airoha `ponctl` / xpon sysfs（含烽火 AN7581 刷 QWRT / PonWrt）；普通设备完全不渲染、不占位 |
@@ -93,13 +93,13 @@ wget -qO- https://raw.githubusercontent.com/cheneylaw/luci-theme-lusion/main/ins
 
 ```sh
 # opkg 固件（OpenWrt 24.10 及更早）
-opkg install /tmp/luci-theme-lusion_0.3.5-1_all.ipk
+opkg install /tmp/luci-theme-lusion_0.3.6-1_all.ipk
 
 # apk 固件（OpenWrt 25.12+ / ZWRT 25.12 等，未签名本地包需 --allow-untrusted）
-apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.5-r1.apk
+apk add --allow-untrusted /tmp/luci-theme-lusion-0.3.6-r1.apk
 
 # 或直接解压文件包
-tar -xzf lusion-files-v0.3.5.tar.gz -C /
+tar -xzf lusion-files-v0.3.6.tar.gz -C /
 /etc/uci-defaults/85_luci-theme-lusion
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 ```
@@ -238,13 +238,11 @@ APK_BIN=/path/to/apk ./scripts/build-ipk.py   # 生成 dist/*.ipk、dist/*.apk�
 
 ---
 
-## 📝 当前版本说明（v0.3.5）
+## 📝 当前版本说明（v0.3.6）
 
-- 客户端列表与详情页实时上传 / 下载速率单位改为自适应：按 `B/s → KB/s → MB/s → GB/s` 自动分档并保留合适小数位，升档即时生效，降档需连续 2 次采样确认以避免临界抖动；客户端列表分别显示下载 / 上传双胶囊；
-- 修复同一 MAC 在 `/proc/net/arp` 中残留旧 / 不完整表项（flags `0x0`）时客户端流量被记到旧 IP 的问题：helper 仅使用完整 ARP 表项（`0x2`）建立 MAC → IP 映射，有效 ARP 优先、DHCP 租约兜底，C 版、awk 兜底版与 `lusion-client-traffic-aarch64` 静态二进制同步更新；
-- 修复客户端列表漏算路由器本机代理 / 内网穿透流量的问题：当内网穿透（如 EasyTier）由路由器本机进程终结连接时，该部分流量不经过转发链，也不会进入内核 flowtable；`/usr/libexec/lusion-client-traffic` 在 flowtable 统计基础上补充本机 conntrack 流量，按客户端 IP 合并实时上传 / 下载与累计流量；
-- 本机代理流量状态独立保存在 `/tmp/lusion-client-traffic.local.state`，与原有 flowtable / conntrack 状态隔离；页面轮询时采样增量并合并输出，输出仍保持 `source: flowtable` 兼容格式；
-- 已知限制：本机代理流量依赖 helper 被页面轮询时采样增量，页面关闭期间不会像内核 flowtable 那样持续累计；
+- 首页 KPI 卡片视觉优化：下载 / 上传 / 连接数卡片加入淡色语义图标水印（暗色模式提高水印可见度），移除下载 / 上传卡片底部说明文字与连接数下方进度条；在线终端改为双指标分栏（左侧在线台数，右侧在线率大字与在线状态胶囊）；PC 与移动端四张 KPI 等高，数值底部对齐并收紧卡片高度；
+- 客户端列表实时上传 / 下载速率展示精简为单行双速率：去掉原胶囊底色与文字标签，保留下载 / 上传箭头和数值，单位继续按 `B/s → KB/s → MB/s → GB/s` 自适应；
+- 包含 v0.3.5 的客户端速率自适应单位与迟滞防抖、ARP 映射修复（仅使用完整 ARP 表项）以及路由器本机代理 / 内网穿透流量统计修复；
 - 沿用此前版本已有能力：内核 flowtable IPv4 / IPv6 客户端流量统计、PR #15 移除厂商 `snapshot` RPC 的防崩溃改动、10 套主题色调与占用条联动、物理接口新图标，以及登录背景上传、在线更新、自定义首页布局、PON / WiFi 卡片自适应与移动端 dock 导航等。
 
 ---
