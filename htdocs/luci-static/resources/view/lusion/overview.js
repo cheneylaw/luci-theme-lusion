@@ -1964,8 +1964,8 @@ function kpiHtml(d) {
 		'<div class="ls-kpi-val" id="ls-kpi-conn">' + (d.conn != null ? d.conn : '--') + ' <small>/ ' + (d.connMax != null ? d.connMax : '--') + '</small></div>' +
 		'<span class="ls-kpi-wm link" aria-hidden="true">' + ICON.link + '</span></div>' +
 		'<div class="ls-kpi ls-kpi-online" role="button" tabindex="0" data-kpi-online aria-label="查看在线客户端" title="查看在线客户端">' +
-		'<span class="ls-kpi-link-tip" aria-hidden="true">查看在线客户端 <b>→</b></span>' +
-		'<div class="ls-kpi-head"><span class="ls-ico">' + ICON.device + '</span>在线终端<span class="ls-kpi-go" aria-hidden="true">→</span></div>' +
+		'<span class="ls-kpi-link-tip" aria-hidden="true">点击查看在线客户端</span>' +
+		'<div class="ls-kpi-head"><span class="ls-ico">' + ICON.device + '</span>在线终端</div>' +
 		'<div class="ls-kpi-val" id="ls-kpi-leases">' + clientOnlineTotalHtml(d) + '</div>' +
 		'<span class="ls-kpi-wm online" aria-hidden="true">' + ICON.device + '</span></div>' +
 		'</section>';
@@ -5771,7 +5771,6 @@ return view.extend({
 			var prev = right.querySelector('#ls-topbar-layout-btn');
 			if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
 			var label = UI_EN ? 'Customize layout' : '自定义布局';
-			var shortLabel = UI_EN ? 'Layout' : '布局';
 			var btn = document.createElement('button');
 			btn.type = 'button';
 			btn.id = 'ls-topbar-layout-btn';
@@ -5779,7 +5778,7 @@ return view.extend({
 			btn.setAttribute('aria-pressed', state.layoutEditing ? 'true' : 'false');
 			btn.setAttribute('aria-label', label);
 			btn.setAttribute('title', label);
-			btn.innerHTML = ICON.grip + '<span class="ls-topbar-layout-full">' + label + '</span><span class="ls-topbar-layout-short">' + shortLabel + '</span>';
+			btn.innerHTML = ICON.grip;
 			if (menu && menu.parentNode === right)
 				right.insertBefore(btn, menu.nextSibling);
 			else
