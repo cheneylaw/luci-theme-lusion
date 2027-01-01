@@ -1885,18 +1885,20 @@ function heroHtml(d, accessHost) {
 
 function kpiHtml(d) {
 	var rx = fmtRate(d.rx, 'kpi-rx'), tx = fmtRate(d.tx, 'kpi-tx');
-	var connPct = (d.conn != null && d.connMax) ? Math.min(100, d.conn / d.connMax * 100) : 0;
-	var devLabel = d.isWan ? 'WAN 实际接收速率' : '上联接口实际接收速率';
 	return '<section class="ls-kpis">' +
 		'<div class="ls-kpi"><div class="ls-kpi-head"><span class="ls-ico down">' + ICON.down + '</span>下载速率</div>' +
-		'<div class="ls-kpi-val down" id="ls-kpi-rx">' + rx.v + ' <small>' + rx.u + '</small></div><div class="ls-kpi-sub">' + devLabel + (d.dev ? ' · ' + esc(d.dev) : '') + '</div></div>' +
+		'<div class="ls-kpi-val down" id="ls-kpi-rx">' + rx.v + ' <small>' + rx.u + '</small></div>' +
+		'<span class="ls-kpi-wm down" aria-hidden="true">' + ICON.down + '</span></div>' +
 		'<div class="ls-kpi"><div class="ls-kpi-head"><span class="ls-ico up">' + ICON.up + '</span>上传速率</div>' +
-		'<div class="ls-kpi-val up" id="ls-kpi-tx">' + tx.v + ' <small>' + tx.u + '</small></div><div class="ls-kpi-sub">' + (d.isWan ? 'WAN 实际发送速率' : '上联接口实际发送速率') + (d.dev ? ' · ' + esc(d.dev) : '') + '</div></div>' +
+		'<div class="ls-kpi-val up" id="ls-kpi-tx">' + tx.v + ' <small>' + tx.u + '</small></div>' +
+		'<span class="ls-kpi-wm up" aria-hidden="true">' + ICON.up + '</span></div>' +
 		'<div class="ls-kpi"><div class="ls-kpi-head"><span class="ls-ico">' + ICON.link + '</span>连接数</div>' +
 		'<div class="ls-kpi-val" id="ls-kpi-conn">' + (d.conn != null ? d.conn : '--') + ' <small>/ ' + (d.connMax != null ? d.connMax : '--') + '</small></div>' +
-		'<div class="ls-meter"><i id="ls-kpi-connbar" style="width:' + connPct.toFixed(1) + '%"></i></div></div>' +
-		'<div class="ls-kpi"><div class="ls-kpi-head"><span class="ls-ico">' + ICON.device + '</span>在线终端</div>' +
-		'<div class="ls-kpi-val" id="ls-kpi-leases">' + clientOnlineCount(d) + ' <small>台</small></div><div class="ls-kpi-pill"><span class="ls-pill ok" id="ls-kpi-clientstat"><i class="ls-dot"></i>' + esc(clientStatText(d)) + '</span></div></div>' +
+		'<span class="ls-kpi-wm link" aria-hidden="true">' + ICON.link + '</span></div>' +
+		'<div class="ls-kpi ls-kpi-online"><div class="ls-kpi-head"><span class="ls-ico">' + ICON.device + '</span>在线终端</div>' +
+		'<div class="ls-kpi-online-body"><div class="ls-kpi-val" id="ls-kpi-leases">' + clientOnlineCount(d) + ' <small>台</small></div>' +
+		'<div class="ls-kpi-online-rate"><div class="ls-kpi-online-pct" id="ls-kpi-online-rate">' + clientOnlinePctHtml(d) + '</div>' +
+		'<div class="ls-kpi-pill"><span class="ls-pill ok" id="ls-kpi-clientstat"><i class="ls-dot"></i>' + esc(clientStatText(d)) + '</span></div></div></div></div>' +
 		'</section>';
 }
 
@@ -3599,6 +3601,17 @@ function clientOnlineCount(d) {
 function clientStatText(d) {
 	var list = (d && Array.isArray(d.clients)) ? d.clients : [];
 	return clientOnlineCount(d) + ' / ' + list.length + ' 在线';
+}
+
+function clientOnlinePct(d) {
+	var list = (d && Array.isArray(d.clients)) ? d.clients : [];
+	if (!list.length) return null;
+	return Math.round(clientOnlineCount(d) / list.length * 100);
+}
+
+function clientOnlinePctHtml(d) {
+	var pct = clientOnlinePct(d);
+	return pct == null ? '--' : pct + '<small>%</small>';
 }
 
 function clientsBody(d) {
@@ -5670,8 +5683,8 @@ return view.extend({
 			if ((el = $('ls-kpi-rx'))) setHtmlCached(el, rx.v + ' <small>' + rx.u + '</small>');
 			if ((el = $('ls-kpi-tx'))) setHtmlCached(el, tx.v + ' <small>' + tx.u + '</small>');
 			if ((el = $('ls-kpi-conn'))) setHtmlCached(el, (next.conn != null ? next.conn : '--') + ' <small>/ ' + (next.connMax != null ? next.connMax : '--') + '</small>');
-			if ((el = $('ls-kpi-connbar')) && next.conn != null && next.connMax) el.style.width = Math.min(100, next.conn / next.connMax * 100).toFixed(1) + '%';
 			if ((el = $('ls-kpi-leases'))) setHtmlCached(el, clientOnlineCount(next) + ' <small>台</small>');
+			if ((el = $('ls-kpi-online-rate'))) setHtmlCached(el, clientOnlinePctHtml(next));
 			if ((el = $('ls-kpi-clientstat'))) setHtmlCached(el, '<i class="ls-dot"></i>' + esc(clientStatText(next)));
 			if ((el = $('ls-client-count'))) {
 				var statTxt = clientStatText(next);
