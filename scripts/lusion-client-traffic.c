@@ -460,8 +460,14 @@ static void read_known(void) {
         char line[1024]; int first = 1;
         while (fgets(line, sizeof(line), f)) {
             if (first) { first = 0; continue; }
-            char ip[64], mac[64];
-            if (sscanf(line, "%63s %*s %*s %63s", ip, mac) == 2) {
+            char ip[64], flags[16], mac[64];
+            unsigned long fl;
+            /* /proc/net/arp keeps old/incomplete entries (flags 0x0) after a
+             * device's IP changes; only complete entries (ATF_COMPLETE 0x2)
+             * should override the DHCP lease mapping. */
+            if (sscanf(line, "%63s %*s %15s %63s", ip, flags, mac) == 3) {
+                fl = strtoul(flags, NULL, 16);
+                if (!(fl & 0x2)) continue;
                 add_known(ip);
                 add_mac_ip(mac, ip);
             }

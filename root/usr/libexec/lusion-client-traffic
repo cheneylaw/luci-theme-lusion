@@ -49,7 +49,7 @@ FLOW_FILE="${LUSION_FLOWTABLE_CLIENTS_FILE:-/proc/net/nf_flowtable_clients}"
 if [ -r "$FLOW_FILE" ]; then
 	: > "$TMP/macip"
 	{
-		[ -r "$ARP_FILE" ] && awk 'NR > 1 && NF >= 4 && $4 != "00:00:00:00:00:00" { print toupper($4), $1 }' "$ARP_FILE"
+		[ -r "$ARP_FILE" ] && awk 'NR > 1 && NF >= 4 && $3 ~ /^0x[0-9a-fA-F]*[2367]$/ && $4 != "00:00:00:00:00:00" { print toupper($4), $1 }' "$ARP_FILE"
 		[ -r "$LEASES_FILE" ] && awk 'NF >= 4 && $3 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print toupper($2), $3 }' "$LEASES_FILE"
 	} 2>/dev/null | awk '!seen[$1]++ && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $1, $2 }' > "$TMP/macip" 2>/dev/null || : > "$TMP/macip"
 	awk -v now="$NOW" '
@@ -248,7 +248,7 @@ V6MAP="$TMP/v6map"
 : > "$V6MAP"
 if command -v ip >/dev/null 2>&1 || [ -n "$V6NEIGH_FILE" ]; then
 	{
-		[ -r "$ARP_FILE" ] && awk 'NR > 1 && NF >= 4 { print "A", $4, $1 }' "$ARP_FILE"
+		[ -r "$ARP_FILE" ] && awk 'NR > 1 && NF >= 4 && $3 ~ /^0x[0-9a-fA-F]*[2367]$/ { print "A", $4, $1 }' "$ARP_FILE"
 		[ -r "$LEASES_FILE" ] && awk 'NF >= 4 { print "D", $2, $3 }' "$LEASES_FILE"
 	} 2>/dev/null | awk '
 		$3 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
