@@ -7239,9 +7239,10 @@ body.ls-body .network-status-table .ifacebox-body > * {
 	.ls-upd-fail-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Client list: compact 2-line cards on narrow/tablet viewports and phone
-   desktop-mode layouts so the 5-column table never squeezes or overflows. */
-@media (max-width: 1024px) {
+/* Client list: compact 2-line cards only on mobile/tablet layouts.
+   Keep the desktop 4-column table above the theme's 900px mobile breakpoint,
+   including phone desktop-mode (layout viewport ~980px). */
+@media (max-width: 900px) {
 	.ls-card[data-card="clients"] #ls-clients-body .ls-ct-head { display: none; }
 	.ls-card[data-card="clients"] .ls-crow {
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -7310,7 +7311,7 @@ body.ls-body .network-status-table .ifacebox-body > * {
 	width: 12px;
 	height: 12px;
 }
-@media (max-width: 1024px) {
+@media (max-width: 900px) {
 	.ls-card[data-card="clients"] .ls-clients-toolbar .ls-clients-sort {
 		height: 30px;
 		min-height: 30px;
