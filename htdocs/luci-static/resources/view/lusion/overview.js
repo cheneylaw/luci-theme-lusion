@@ -2097,9 +2097,9 @@ function resourcesBody(d) {
 	var wifiTemp = d.wifiTemp != null ? d.wifiTemp : null;
 	var hasWifiTemp = wifiTemp != null || (d.wifi && d.wifi.length);
 	var tempAlerts = [];
-	function tempGauge(label, val) {
+	function tempGauge(label, val, warnAt, dangerAt) {
 		if (val == null) return '';
-		var lvl = val >= 75 ? 'danger' : (val >= 62 ? 'warn' : 'ok');
+		var lvl = val >= dangerAt ? 'danger' : (warnAt != null && val >= warnAt ? 'warn' : 'ok');
 		var badge = lvl === 'danger' ? '<span class="ls-hw-badge is-danger">过热</span>'
 			: (lvl === 'warn' ? '<span class="ls-hw-badge is-warn">偏高</span>' : '');
 		if (lvl !== 'ok') tempAlerts.push({ tone: lvl, label: label, val: val });
@@ -2109,7 +2109,8 @@ function resourcesBody(d) {
 			'<div class="ls-hw-temp-track"><div class="ls-hw-temp-fill" style="clip-path:inset(0 ' + (100 - pct).toFixed(1) + '% 0 0 round 999px)"></div></div>' +
 			'</div>';
 	}
-	var tempGauges = tempGauge('CPU', temp) + (hasWifiTemp ? tempGauge('Wi-Fi', wifiTemp) : '');
+	// CPU 温度达到 85°C 才提醒，低于 85°C 一律按正常处理；Wi-Fi 温度沿用原阈值。
+	var tempGauges = tempGauge('CPU', temp, null, 85) + (hasWifiTemp ? tempGauge('Wi-Fi', wifiTemp, 62, 75) : '');
 	if (!tempGauges) tempGauges = '<span class="ls-hw-temp-empty">此设备未提供温度</span>';
 	var tempCls = 'ls-hw-temp-grid' + ((temp != null && hasWifiTemp) ? '' : ' is-single');
 
