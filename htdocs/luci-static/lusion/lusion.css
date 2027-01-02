@@ -1937,6 +1937,19 @@ body.ls-body .cbi-value label.cbi-value-title {
 	font-weight: 600;
 }
 body.ls-body .cbi-value-description { color: var(--ls-text-3); font-size: 12px; }
+/* Some apps (EasyTier) add .nowrap to the whole .cbi-value; keep long help
+   text wrapping so it cannot widen the page or clip on mobile/tablet. */
+body.ls-body .cbi-value.nowrap > .cbi-value-field {
+	white-space: normal;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+body.ls-body .cbi-value.nowrap .cbi-value-description {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
 
 body.ls-body input[type=text],
 body.ls-body input[type=password],
