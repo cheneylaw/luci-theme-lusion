@@ -24,6 +24,8 @@ var callStaticIpGet = rpc.declare({ object: 'luci.lusion', method: 'static_ip_ge
 var callStaticIpSave = rpc.declare({ object: 'luci.lusion', method: 'static_ip_save', params: [ 'mac', 'action', 'ip', 'name' ], expect: { '': {} } });
 var callClientLimitSettings = rpc.declare({ object: 'luci.lusion', method: 'client_limits_get', expect: { '': {} } });
 var callSetClientLimit = rpc.declare({ object: 'luci.lusion', method: 'client_limits_set', params: [ 'mac', 'upload_bytes_per_sec', 'download_bytes_per_sec', 'connections' ], expect: { '': {} } });
+var callStockClientLimitSettings = rpc.declare({ object: 'luci.client-limits', method: 'settings', expect: { '': {} } });
+var callStockSetClientLimit = rpc.declare({ object: 'luci.client-limits', method: 'set', params: [ 'mac', 'upload_bytes_per_sec', 'download_bytes_per_sec', 'connections' ], expect: { '': {} } });
 var callHomeLayoutSave = rpc.declare({ object: 'luci.lusion', method: 'home_layout_save', params: [ 'order', 'widths' ], expect: { '': {} } });
 var callOverviewSnapshot = rpc.declare({ object: 'luci.lusion-overview', method: 'snapshot', expect: { '': {} } });
 
@@ -2803,10 +2805,20 @@ function loadStaticIpForDetail(dt) {
 	});
 }
 
+function fetchClientLimitSettings() {
+	return callClientLimitSettings().catch(function () {
+		return { use_stock: true };
+	}).then(function (res) {
+		if (res && res.use_stock)
+			return callStockClientLimitSettings();
+		return res;
+	});
+}
+
 function loadLimitsForDetail(dt) {
 	if (!dt || !dt.mac) return;
 	dt.net.limitsLoading = true;
-	callClientLimitSettings().then(function (res) {
+	fetchClientLimitSettings().then(function (res) {
 		if (state.detail !== dt) return;
 		if (res && res.ok === false)
 			throw new Error(res.error || '读取失败');
@@ -3123,7 +3135,13 @@ function saveLimitEdit() {
 	var mac = sub.limitMac || limitMacForClient(dt.client, state.d || {});
 	var prev = (dt.net.limits || {})[mac] || {};
 	var connections = Number(prev.connections) || 0;
-	callSetClientLimit(mac, upBytes, downBytes, connections).then(function (res) {
+	callSetClientLimit(mac, upBytes, downBytes, connections).catch(function () {
+		return { use_stock: true };
+	}).then(function (res) {
+		if (res && res.use_stock)
+			return callStockSetClientLimit(mac, upBytes, downBytes, connections);
+		return res;
+	}).then(function (res) {
 		if (state.detail !== dt) return;
 		if (!res || res.ok !== true)
 			throw new Error((res && res.error) || '保存失败');
